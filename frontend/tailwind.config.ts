@@ -5,7 +5,9 @@ const config: Config = {
   content: [
     "./index.html",
     "./src/**/*.{ts,tsx}",
-    "./node_modules/@heroui/theme/dist/**/*.{js,ts,jsx,tsx}",
+    // HeroUI component styles (npm may install the theme at the top level or nested inside @heroui/react)
+    "./node_modules/@heroui/theme/dist/**/*.{js,mjs}",
+    "./node_modules/@heroui/react/node_modules/@heroui/theme/dist/**/*.{js,mjs}",
   ],
   darkMode: "class",
   plugins: [
