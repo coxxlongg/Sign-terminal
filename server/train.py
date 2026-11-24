@@ -83,8 +83,8 @@ def evaluate(clips, labels, people, names):
         for c in classes:
             who = sorted(set(people[labels == c]))
             if len(who) < 2:
-                print(f"ВНИМАНИЕ: «{names.get(c, c)}» записано только у {who[0]} — при проверке на нём "
-                      f"модель этого слова не знает, оценка будет занижена. Запишите его у других людей.")
+                print(f"ВНИМАНИЕ: «{names.get(c, c)}» записано только у {who[0]} — проверить на новом человеке "
+                      f"нельзя, в проверку не входит. Запишите его у других людей.")
         print(f"Проверка на новом человеке: учу без одного из {len(persons)}, проверяю на нём")
         splits = [(np.flatnonzero(people != p), np.flatnonzero(people == p), p) for p in persons]
     else:
@@ -95,15 +95,23 @@ def evaluate(clips, labels, people, names):
 
     true, pred = [], []
     for train_idx, test_idx, name in splits:
+        # Проверяем только слова, которые модель видела у других людей — иначе ошибка «по определению»
+        known = set(labels[train_idx])
+        skipped = int(sum(labels[i] not in known for i in test_idx))
+        test_idx = np.array([i for i in test_idx if labels[i] in known], dtype=int)
+        note = f"  (пропущено {skipped}: этих слов нет у других людей)" if skipped else ""
+        if len(test_idx) == 0:
+            print(f"  {name}: проверить нечего{note}")
+            continue
         model = fit([clips[i] for i in train_idx], labels[train_idx])
         X_test, _ = features([clips[i] for i in test_idx], labels[test_idx], augment=0)
         p = model.predict(X_test)
-        print(f"  {name}: {accuracy_score(labels[test_idx], p):.0%} верно из {len(test_idx)}")
+        print(f"  {name}: {accuracy_score(labels[test_idx], p):.0%} верно из {len(test_idx)}{note}")
         true.extend(labels[test_idx])
         pred.extend(p)
 
     print(f"\nВсего верно: {accuracy_score(true, pred):.0%}\n")
-    print_confusion(true, pred, classes, names)
+    print_confusion(true, pred, [c for c in classes if c in set(true)], names)
     errors = [(names[a], names[b]) for a, b in zip(true, pred) if a != b]
     if errors:
         print("\nОшибки (было → модель сказала):")
