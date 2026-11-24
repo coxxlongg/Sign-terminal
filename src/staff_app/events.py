@@ -1,4 +1,4 @@
-"""Событие диалога (жест, ответ, тревога, системная отметка) и функции, которые его создают."""
+"""A dialog event (sign, reply, alarm, system note) and the functions that create it."""
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -7,7 +7,7 @@ from . import config
 
 @dataclass
 class Event:
-    """Одна строка журнала. Порядок полей = порядок колонок в CSV."""
+    """One log row. Field order = CSV column order."""
 
     ts: str
     terminal_id: str
@@ -15,8 +15,8 @@ class Event:
     direction: str  # "visitor" / "staff" / "system"
     kind: str  # "gesture" / "reply" / "help" / "system"
     text: str
-    confidence: float | None = None  # только для жестов
-    source: str = ""  # для ответов: text / quick / voice
+    confidence: float | None = None  # signs only
+    source: str = ""  # replies only: text / quick / voice
 
 
 def now_iso() -> str:
@@ -28,7 +28,7 @@ def new_dialog_id() -> str:
 
 
 def is_help(payload: dict) -> bool:
-    """Тревога: флаг is_help или слово «помощь»."""
+    """Alarm: the is_help flag or the word «помощь» (help)."""
     word = str(payload.get("word", "")).lower()
     return bool(payload.get("is_help")) or word == config.HELP_WORD
 
@@ -54,7 +54,7 @@ def make_system(text: str, dialog_id: str) -> Event:
 
 
 def to_view(event: Event, index: int) -> dict:
-    """Вид события для фронта: время только ЧЧ:ММ, уверенность без пустых значений."""
+    """Event as the frontend sees it: time as HH:MM only, no empty confidence."""
     confidence = event.confidence if event.confidence not in (None, "") else None
     return {
         "id": index,

@@ -1,12 +1,12 @@
-"""Живая проверка модели: камера -> руки и плечи -> слово на экране.
+"""Live model check: camera -> hands and shoulders -> word on the screen.
 
-Запуск (сначала обучить: server/train.py):
+Run (train first: server/train.py):
     uv run --group server python server/recognize.py [--camera 0|URL] [--threshold 0.7]
 
-Как работает: постоянно держит последние 2 секунды кадров (как одна запись в датасете)
-и несколько раз в секунду спрашивает модель «какое это слово». Слово засчитывается, если модель
-уверена (≥ threshold) два раза подряд; потом пауза, чтобы один жест не засчитался дважды.
-Внизу копится строка распознанных слов — как будет на экране терминала. C — очистить, Q — выход.
+How it works: it keeps the last 2 seconds of frames (like one dataset recording) and asks the model
+"which word is this" several times per second. A word is accepted when the model is confident
+(>= threshold) twice in a row; then a pause, so one sign is not counted twice.
+The recognized words build up at the bottom, as on the terminal screen. C — clear, Q — quit.
 """
 import argparse
 import time
@@ -22,13 +22,13 @@ from record_dataset import FONT_BIG, FONT_SMALL, KEYS_QUIT
 from sign_features import clip_features
 
 MODEL_PATH = "models/sign_model.joblib"
-PREDICT_EVERY = 0.2   # секунд между вопросами к модели
-COOLDOWN = 1.5        # после распознанного слова столько секунд ничего не засчитываем
-KEYS_CLEAR = {ord("c"), ord("C"), ord("с"), ord("С")}  # латинская и русская «с»
+PREDICT_EVERY = 0.2   # seconds between model predictions
+COOLDOWN = 1.5        # after a recognized word, nothing is accepted for this many seconds
+KEYS_CLEAR = {ord("c"), ord("C"), ord("с"), ord("С")}  # Latin and Russian "c"
 
 
 class Recognizer:
-    """Скользящее окно кадров + решение, когда слово засчитано. Без камеры и окна."""
+    """Sliding window of frames + deciding when a word is accepted. No camera or window here."""
 
     def __init__(self, bundle: dict, threshold: float):
         self.model = bundle["model"]
@@ -43,7 +43,7 @@ class Recognizer:
         self.words: list[str] = []
 
     def add(self, now: float, vec: np.ndarray) -> str | None:
-        """Добавляет кадр. Возвращает id слова, если оно только что засчитано."""
+        """Adds a frame. Returns the word id if a word was just accepted."""
         self.frames.append((now, vec))
         while self.frames and now - self.frames[0][0] > self.window:
             self.frames.popleft()
@@ -60,7 +60,7 @@ class Recognizer:
         if best == "none" or p.max() < self.threshold or now - self.last_word_at < COOLDOWN:
             self.candidate = None
             return None
-        if self.candidate != best:  # первый раз уверена — ждём подтверждения следующим окном
+        if self.candidate != best:  # confident for the first time: wait for the next window to confirm
             self.candidate = best
             return None
         self.candidate = None
@@ -74,7 +74,7 @@ def render(frame, rec: Recognizer, flash: bool) -> np.ndarray:
     image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
     d = ImageDraw.Draw(image, "RGBA")
 
-    # Сверху — вероятности каждого слова
+    # Top: probability of each word
     rows = sorted(rec.probs.items(), key=lambda kv: -kv[1])[:5]
     d.rectangle((0, 0, 330, 14 + 30 * len(rows)), fill=(15, 20, 28, 190))
     for i, (cid, p) in enumerate(rows):
@@ -83,7 +83,7 @@ def render(frame, rec: Recognizer, flash: bool) -> np.ndarray:
         d.rectangle((16, y + 4, 16 + int(120 * p), y + 22), fill=color)
         d.text((146, y), f"{rec.names[cid]}  {p:.0%}", font=FONT_SMALL, fill=(255, 255, 255))
 
-    # Снизу — строка слов, как на экране терминала
+    # Bottom: the word line, as on the terminal screen (Russian UI)
     d.rectangle((0, height - 100, width, height), fill=(15, 20, 28, 200))
     text = " ".join(rec.words) or "покажите жест…"
     d.text((16, height - 92), text, font=FONT_BIG, fill=(94, 234, 212) if flash else (255, 255, 255))
@@ -92,36 +92,36 @@ def render(frame, rec: Recognizer, flash: bool) -> np.ndarray:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Живое распознавание жестов")
-    parser.add_argument("--camera", default="0", help="номер камеры или URL потока")
-    parser.add_argument("--threshold", type=float, default=0.7, help="уверенность модели, чтобы засчитать слово")
+    parser = argparse.ArgumentParser(description="Live sign recognition")
+    parser.add_argument("--camera", default="0", help="camera index or stream URL")
+    parser.add_argument("--threshold", type=float, default=0.7, help="model confidence needed to accept a word")
     args = parser.parse_args()
 
     try:
         bundle = joblib.load(MODEL_PATH)
     except FileNotFoundError:
-        print(f"Нет модели {MODEL_PATH} — сначала: uv run --group server python server/train.py")
+        print(f"No model at {MODEL_PATH}. Train first: uv run --group server python server/train.py")
         return
     source = int(args.camera) if args.camera.isdigit() else args.camera
     capture = cv2.VideoCapture(source)
     if not capture.isOpened():
-        print("Камера не открылась. Запускайте из своего Терминала и разрешите доступ к камере.")
+        print("The camera did not open. Run this from your own Terminal app and allow camera access.")
         return
 
     tracker = Tracker()
     rec = Recognizer(bundle, args.threshold)
     started = time.monotonic()
     flash_until = 0.0
-    print("Слова модели:", ", ".join(bundle["names"].values()))
+    print("Model words:", ", ".join(bundle["names"].values()))
 
     failed_since = None
     while True:
         ok, frame = capture.read()
         if not ok:
-            # Камера бывает недоступна пару секунд — ждём, а не закрываемся сразу
+            # The camera can be unavailable for a couple of seconds: wait instead of quitting
             failed_since = failed_since or time.monotonic()
             if time.monotonic() - failed_since > 5:
-                print("Кадры не приходят 5 секунд — камеру заняла другая программа или она отключилась?")
+                print("No frames for 5 seconds. Is another program using the camera, or was it disconnected?")
                 break
             time.sleep(0.1)
             continue
@@ -131,7 +131,7 @@ def main() -> None:
         vec, hands, pose = tracker.process(frame, int((now - started) * 1000))
         word = rec.add(now, vec)
         if word:
-            print("Распознано:", rec.names[word])
+            print("Recognized:", word, rec.names[word])
             flash_until = now + 0.8
 
         draw(frame, hands, pose)

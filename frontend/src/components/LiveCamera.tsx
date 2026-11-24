@@ -4,7 +4,7 @@ import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
 import { useEffect, useRef, useState } from "react";
 import Icon from "./Icon";
 
-// Какие из 21 точки руки соединять линиями
+// Which of the 21 hand points are connected by lines
 const EDGES: [number, number][] = [
   [0, 1], [1, 2], [2, 3], [3, 4],
   [0, 5], [5, 6], [6, 7], [7, 8],
@@ -13,18 +13,18 @@ const EDGES: [number, number][] = [
   [13, 17], [17, 18], [18, 19], [19, 20], [0, 17],
 ];
 
-// idle: выключена, loading: запускаем, running: камера браузера,
-// server: видео с Python-сервера (server/stream.py), error: ошибка
+// idle: off, loading: starting, running: browser camera,
+// server: video from the Python server (server/stream.py), error: failed
 type Phase = "idle" | "loading" | "running" | "server" | "error";
 
 const SERVER_HINT = "Видео-сервер не запущен. Запустите в Терминале: uv run --group server python server/stream.py";
 
 interface Props {
-  label: string; // подпись поверх видео (последний распознанный жест)
+  label: string; // caption over the video (the last recognized sign)
   onLive: (live: boolean) => void;
 }
 
-// Модель и wasm лежат в frontend/public, чтобы работало без интернета
+// The model and wasm live in frontend/public so it works offline
 async function createLandmarker(): Promise<HandLandmarker> {
   const vision = await FilesetResolver.forVisionTasks("mediapipe-wasm");
   return HandLandmarker.createFromOptions(vision, {
@@ -57,7 +57,7 @@ function drawHands(canvas: HTMLCanvasElement, hands: NormalizedLandmark[][]): vo
   }
 }
 
-// Понятный текст ошибки доступа к камере браузера
+// A readable error message for browser camera access
 function explain(e: unknown): string {
   if (!navigator.mediaDevices) return "Камера браузера работает только на localhost или по https.";
   const name = e instanceof DOMException ? e.name : "";
@@ -77,9 +77,9 @@ export default function LiveCamera({ label, onLive }: Props) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState("");
   const [hand, setHand] = useState(false);
-  const [serverKey, setServerKey] = useState(0); // меняется при каждом запуске, чтобы поток открылся заново
+  const [serverKey, setServerKey] = useState(0); // changes on every start so the stream reopens
 
-  // Один кад камеры браузера: ищем руку, рисуем скелет, запускаем следующий
+  // One browser camera frame: find the hand, draw the skeleton, schedule the next one
   const loop = () => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
@@ -114,7 +114,7 @@ export default function LiveCamera({ label, onLive }: Props) {
     setPhase("idle");
   };
 
-  // Камера сервера: просто показываем поток из <img>, браузер ничего не спрашивает
+  // Server camera: just show the stream in an <img>, the browser asks nothing
   const startServer = () => {
     setError("");
     setServerKey((key) => key + 1);
@@ -127,7 +127,7 @@ export default function LiveCamera({ label, onLive }: Props) {
     setPhase("error");
   };
 
-  // Камера браузера: браузер сам покажет запрос разрешения
+  // Browser camera: the browser shows the permission prompt itself
   const startBrowser = async () => {
     setPhase("loading");
     setError("");
@@ -149,7 +149,7 @@ export default function LiveCamera({ label, onLive }: Props) {
     }
   };
 
-  // При уходе со страницы камеру нужно выключить
+  // Turn the camera off when leaving the page
   useEffect(() => {
     return () => {
       cancelAnimationFrame(frameRef.current);
@@ -159,7 +159,7 @@ export default function LiveCamera({ label, onLive }: Props) {
 
   const browserLive = phase === "running";
   const live = browserLive || phase === "server";
-  // Зеркалим и видео браузера, и скелет одинаково, чтобы они совпадали
+  // Mirror both the browser video and the skeleton the same way so they line up
   const layer = "absolute inset-0 h-full w-full -scale-x-100 object-contain";
 
   return (

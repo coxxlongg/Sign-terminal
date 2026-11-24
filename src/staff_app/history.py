@@ -1,4 +1,4 @@
-"""Вкладка «История»: список диалогов, переписка, статистика (из журнала CSV)."""
+"""History tab: dialog list, messages, statistics (from the CSV log)."""
 from datetime import date
 
 import pandas as pd
@@ -7,7 +7,7 @@ from .events import Event, to_view
 
 
 def list_dialogs(df: pd.DataFrame) -> list[dict]:
-    """Краткая сводка по каждому диалогу, новые сверху."""
+    """A short summary of every dialog, newest first."""
     result = []
     for dialog_id, rows in df.groupby("dialog_id", sort=False):
         if not dialog_id:
@@ -26,14 +26,14 @@ def list_dialogs(df: pd.DataFrame) -> list[dict]:
 
 
 def get_dialog(df: pd.DataFrame, dialog_id: str) -> list[dict]:
-    """Вся переписка одного диалога."""
+    """All messages of one dialog."""
     rows = df[df.dialog_id == dialog_id]
     events = [Event(**{**r, "confidence": r["confidence"] or None}) for r in rows.to_dict("records")]
     return [to_view(e, i) for i, e in enumerate(events)]
 
 
 def stats(df: pd.DataFrame) -> dict:
-    """Метрики и топ жестов."""
+    """Metrics and top signs."""
     today = date.today().isoformat()
     gestures = df[df.kind.isin(["gesture", "help"])]
     today_dialogs = df[df.ts.str.startswith(today)].dialog_id.nunique()

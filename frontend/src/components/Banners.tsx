@@ -1,7 +1,7 @@
 import { Button } from "@heroui/react";
 import Icon from "./Icon";
 
-// Красная плашка тревоги: самая важная, всегда выше остальных
+// Red alarm banner: the most important one, always on top
 export function HelpBanner({ time, onAccept }: { time: string; onAccept: () => void }) {
   return (
     <div className="flex flex-col gap-3 rounded-2xl bg-[#9A1B1B] p-4 text-white sm:flex-row sm:items-center sm:justify-between">
@@ -19,7 +19,7 @@ export function HelpBanner({ time, onAccept }: { time: string; onAccept: () => v
   );
 }
 
-// Оранжевая плашка: к терминалу подошёл человек
+// Orange banner: a person walked up to the terminal
 export function PresenceBanner({ distance, time, onClose }: { distance: number; time: string; onClose: () => void }) {
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-[#F5C98B] bg-[#FFF4E5] p-4 text-[#6B3A06] sm:flex-row sm:items-center sm:justify-between">

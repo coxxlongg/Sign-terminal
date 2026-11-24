@@ -1,64 +1,87 @@
-# IoT-терминал перевода жестового языка — бриф проекта
+# IoT Sign Language Communication Terminal — project brief
 
-Командный финальный проект по дисциплине IoT (KBTU). **Срок сжат: 1–2 недели (с 12 ноября 2026).** Команда — студенты автоматизации и управления, опыта разработки ПО немного, код пишем с помощью ИИ. Приоритет — рабочая демонстрация за 7 дней, всё остальное бонус.
+Team final project for the IoT course (KBTU). **Tight deadline: 1–2 weeks (from November 12, 2026).** The team
+is automation and control students with little software experience; code is written with AI assistance.
+Priority: a working demo in 7 days, everything else is a bonus.
 
-**Технические детали, сценарий и MQTT-контракт — в `software-architecture.md` (главный документ).** ТЗ сайта — `staff-app-spec.md`.
+**Technical details, the scenario and the MQTT contract are in `software-architecture.md` (the main document).**
 
-## Идея
+> **Current state.** The project moved from static single-hand gestures to **dynamic two-hand signs**
+> (2-second clips, hands + shoulders, ExtraTrees classifier), and the staff website is React + FastAPI instead
+> of Streamlit. See [README.md](README.md) for what is implemented now.
 
-Терминал для ЦОНа / поликлиники / банка, через который глухой посетитель общается с сотрудником.
-Посетитель подходит (ультразвук включает подсветку и уведомляет сотрудника) → показывает жест камере → ноутбук распознаёт жест → текст на экране терминала и на сайте сотрудника (озвучки нет).
-Сотрудник видит живое видео с камеры и перевод на сайте, отвечает текстом, готовой фразой или голосом → ответ на экране терминала.
-Жест «помощь» → уведомление в Telegram.
+## Idea
 
-Тема в общей таблице курса: **IoT Assistive Communication Terminal**.
-Полное название: **IoT-Based Sign Language Communication Terminal for Public Service Centers**.
+A terminal for a public service center (ЦОН) / clinic / bank through which a deaf visitor communicates with
+a staff member. The terminal is built for Kazakhstan, where communication is mostly in Russian, so all
+on-screen text is in Russian.
 
-## Объём: MVP (неделя 1) и бонусы (неделя 2)
+The visitor walks up (an ultrasonic sensor turns on the light and notifies the staff member) → signs to the
+camera → the laptop recognizes the sign → text appears on the terminal screen and on the staff website
+(no speech output).
+The staff member sees live camera video and the translation on the website and answers with text, a quick
+phrase or voice → the answer appears on the terminal screen.
+The "help" sign → a Telegram notification.
 
-**MVP — обязательно:**
-- 10–15 статичных жестов (несколько букв + слова: здравствуйте, спасибо, да, нет, помогите, документ, где, подождите…) + класс `none`.
-- Цепочка: ESP32-CAM → ноутбук (OpenCV + MediaPipe + классификатор scikit-learn) → текст на TFT терминала и на сайте; видео с точками руки на сайте.
-- Терминал: ESP32 + TFT 2.4" ILI9341 (тач) + HC-SR04 + подсветка + buzzer, связь по MQTT.
-- Сайт сотрудника на Streamlit: видео, уведомление о подходе, перевод, ответ текстом и кнопками; голосовой ответ (faster-whisper).
-- Жест «помощь» → Telegram-бот.
-- История в локальном CSV.
+Topic in the course table: **IoT Assistive Communication Terminal**.
+Full title: **IoT-Based Sign Language Communication Terminal for Public Service Centers**.
 
-**Бонусы — только если MVP уже работает:** LLM для сборки предложений, жесты с движением (LSTM по последовательностям точек), Firebase, деплой сайта на Render, больше жестов (до 50: 33 буквы дактильного алфавита + 17 слов), напечатанный корпус (запасной вариант — коробка).
+## Scope: MVP (week 1) and bonuses (week 2)
 
-**Правило:** к концу 3-го дня должна работать цепочка «показал жест → слово на экране». Если ESP32-CAM не заводится за полдня — временно веб-камера ноутбука или телефон (IP Webcam).
+**MVP — required:**
+- 10–15 signs (words: hello, thank you, yes, no, help, document, where, wait…) + a `none` class.
+- Pipeline: ESP32-CAM → laptop (OpenCV + MediaPipe + scikit-learn classifier) → text on the terminal TFT and
+  on the website; video with hand points on the website.
+- Terminal: ESP32 + 2.4" ILI9341 TFT (touch) + HC-SR04 + light + buzzer, connected over MQTT.
+- Staff website: video, visitor-arrival notification, translation, reply by text and buttons; voice reply
+  (faster-whisper).
+- "Help" sign → Telegram bot.
+- History in a local CSV.
 
-## Архитектура (кратко)
+**Bonuses — only once the MVP works:** an LLM to build sentences, more signs (up to 50), Firebase, deploying
+the website, a 3D-printed case (fallback: a box).
 
-- **ESP32-CAM (AI-Thinker, OV2640)** — камера, MJPEG по Wi-Fi, пример CameraWebServer.
-- **Терминал на ESP32 DevKit** (Arduino IDE) — TFT с тачем, HC-SR04, подсветка, buzzer, LM393; MQTT.
-- **Ноутбук = edge-сервер (Python)** — распознавание жестов и ретрансляция размеченного видео на сайт; MQTT-брокер Mosquitto; сайт на Streamlit.
-- Распознавание в облако НЕ выносим. Сеть — раздача с телефона.
-- Секреты (Wi-Fi, токен Telegram, API-ключи) — в `.env`, не коммитить.
+**Rule:** by the end of day 3 the "show a sign → word on the screen" pipeline must work. If the ESP32-CAM
+does not work within half a day, temporarily use the laptop webcam or a phone (IP Webcam).
 
-## Жесты
+## Architecture (short)
 
-Каждый жест проверять по видеословарю (Spreadthesign, русский жестовый язык), брать только статичные для MVP. Данные записывать скриптом (кадры с камеры, пока держишь жест) всей командой, при разном свете и фоне, 50–100 кадров на жест.
+- **ESP32-CAM (AI-Thinker, OV2640)** — camera, MJPEG over Wi-Fi, the CameraWebServer example.
+- **Terminal on ESP32 DevKit** (Arduino IDE) — touch TFT, HC-SR04, light, buzzer, LM393; MQTT.
+- **Laptop = edge server (Python)** — sign recognition and relaying the annotated video to the website;
+  Mosquitto MQTT broker; the staff website.
+- Recognition is NOT moved to the cloud. Network: a phone hotspot.
+- Secrets (Wi-Fi, Telegram token, API keys) go in `.env` and are never committed.
 
-## Железо
+## Signs
 
-Из набора курса: HC-SR04, buzzer, LM393, составной транзистор TO-220 (для подсветки), матрица 8×8, Arduino Mega (запас), OLED 0.96" (запас).
-Покупаем (лучше вживую): ESP32-CAM (~4 500 ₸), плата ESP32-CAM-MB (~1 000 ₸), ESP32 DevKit (~3 500 ₸), TFT 2.4" ILI9341 SPI touch, белая LED-лента или USB-лампа 5 В, резисторы для делителя ECHO HC-SR04, провода Dupont, макетная плата.
+Check every sign in a video dictionary (Spreadthesign, Russian Sign Language). The whole team records data
+with the recording script, under different lighting and backgrounds.
 
-## Корпус (3D-печать, бонус)
+## Hardware
 
-Файлы сгенерированы скриптом `terminal_case.py` (CadQuery): корпус 100×150×55 мм, стенка 2.4 мм, крышка на 4 саморезах M3.
-Передняя панель: объектив ESP32-CAM (сверху), отверстия 5 мм под LED и LM393, окно экрана TFT (горизонтально), два отверстия Ø16.8 под HC-SR04. Решётка buzzer на правой стенке. В крышке прорезь под USB и вентиляция.
-Перед печатью измерить: положение экрана на плате TFT (заложено смещение −5 мм), шаг излучателей HC-SR04 (заложено 26 мм), положение объектива на ESP32-CAM.
+From the course kit: HC-SR04, buzzer, LM393, a TO-220 Darlington transistor (for the light), 8×8 matrix,
+Arduino Mega (spare), 0.96" OLED (spare).
+To buy (preferably in person): ESP32-CAM (~4,500 ₸), ESP32-CAM-MB board (~1,000 ₸), ESP32 DevKit (~3,500 ₸),
+2.4" ILI9341 SPI touch TFT, white LED strip or 5 V USB lamp, resistors for the HC-SR04 ECHO voltage divider,
+Dupont wires, breadboard.
 
-## План на 7 дней (4 человека параллельно)
+## Case (3D printing, bonus)
 
-| День | Железо | Модель | Сервер и сайт | Отчёт и корпус |
+Files are generated by `terminal_case.py` (CadQuery): case 100×150×55 mm, 2.4 mm wall, lid on 4 M3 screws.
+Front panel: ESP32-CAM lens (top), 5 mm holes for the LED and LM393, TFT screen window (landscape), two
+Ø16.8 holes for the HC-SR04. Buzzer grille on the right wall. The lid has a USB slot and ventilation.
+Measure before printing: screen position on the TFT board (−5 mm offset assumed), HC-SR04 transducer pitch
+(26 mm assumed), lens position on the ESP32-CAM.
+
+## 7-day plan (4 people in parallel)
+
+| Day | Hardware | Model | Server and website | Report and case |
 | --- | --- | --- | --- | --- |
-| 1 | Купить, прошить камеру | MediaPipe на веб-камере, скрипт записи датасета | MQTT-брокер, сайт с fake_terminal | Замерить модули, поправить корпус |
-| 2–3 | Терминал: TFT + HC-SR04 + подсветка, MQTT | Записать 10–15 жестов, обучить | recognize.py: поток → жест → MQTT + видео на сайт | Печать корпуса, начать отчёт |
-| 4–5 | Собрать всё вместе | Дообучить путающиеся жесты | Голосовой ответ, Telegram, лог в CSV | Отчёт, слайды |
-| 6 | Сборка в корпусе | Точность, матрица ошибок | Единый сценарий | Сценарий демо |
-| 7 | Прогон демо 3–4 раза, запасной вариант с веб-камерой | | | |
+| 1 | Buy parts, flash the camera | MediaPipe on the webcam, dataset recording script | MQTT broker, website with fake_terminal | Measure modules, adjust the case |
+| 2–3 | Terminal: TFT + HC-SR04 + light, MQTT | Record signs, train | recognize.py: stream → sign → MQTT + video to the website | Print the case, start the report |
+| 4–5 | Put everything together | Retrain confused signs | Voice reply, Telegram, CSV log | Report, slides |
+| 6 | Assemble in the case | Accuracy, confusion matrix | One end-to-end scenario | Demo script |
+| 7 | Rehearse the demo 3–4 times, webcam fallback | | | |
 
-Неделя 2 (если есть): бонусы из списка выше, по одному, не ломая рабочую версию.
+Week 2 (if available): bonuses from the list above, one at a time, without breaking the working version.

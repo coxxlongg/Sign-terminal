@@ -1,8 +1,8 @@
-"""Тест камеры и MediaPipe Hand Landmarker: показывает видео со скелетом руки.
+"""Camera and MediaPipe Hand Landmarker test: shows video with the hand skeleton.
 
-Запуск с окном (выход: клавиша q):
+Run with a window (quit: q):
     uv run --group server python tools/camera_test.py
-Без окна, для проверки (8 секунд, последний кадр сохранится в файл):
+Without a window, as a check (8 seconds, the last frame is saved to a file):
     uv run --group server python tools/camera_test.py --no-window --seconds 8 --save cam.jpg
 """
 import argparse
@@ -15,7 +15,7 @@ from mediapipe.tasks.python import vision
 
 MODEL_PATH = "models/hand_landmarker.task"
 
-# Какие из 21 точек руки соединять линиями (запястье, большой палец, остальные пальцы)
+# Which of the 21 hand points are connected by lines (wrist, thumb, other fingers)
 HAND_EDGES = [
     (0, 1), (1, 2), (2, 3), (3, 4),
     (0, 5), (5, 6), (6, 7), (7, 8),
@@ -23,8 +23,8 @@ HAND_EDGES = [
     (9, 13), (13, 14), (14, 15), (15, 16),
     (13, 17), (17, 18), (18, 19), (19, 20), (0, 17),
 ]
-LINE_COLOR = (212, 234, 94)  # бирюзовый (BGR), как в design.md
-DOT_COLOR = (36, 191, 251)  # жёлтый (BGR)
+LINE_COLOR = (212, 234, 94)  # teal (BGR), matches the website
+DOT_COLOR = (36, 191, 251)  # yellow (BGR)
 
 
 def make_landmarker() -> vision.HandLandmarker:
@@ -37,7 +37,7 @@ def make_landmarker() -> vision.HandLandmarker:
 
 
 def draw_hand(frame, landmarks) -> None:
-    """Рисует скелет руки на кадре (координаты точек от 0 до 1)."""
+    """Draws the hand skeleton on the frame (point coordinates from 0 to 1)."""
     height, width = frame.shape[:2]
     points = [(int(p.x * width), int(p.y * height)) for p in landmarks]
     for a, b in HAND_EDGES:
@@ -55,10 +55,10 @@ def detect(landmarker, frame, started: float):
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--camera", default="0", help="номер камеры или URL потока")
-    parser.add_argument("--seconds", type=float, default=0, help="сколько работать (0 = до клавиши q)")
-    parser.add_argument("--no-window", action="store_true", help="не открывать окно")
-    parser.add_argument("--save", default="", help="сохранить последний кадр в этот файл")
+    parser.add_argument("--camera", default="0", help="camera index or stream URL")
+    parser.add_argument("--seconds", type=float, default=0, help="how long to run (0 = until q is pressed)")
+    parser.add_argument("--no-window", action="store_true", help="do not open a window")
+    parser.add_argument("--save", default="", help="save the last frame to this file")
     return parser.parse_args()
 
 
@@ -67,7 +67,7 @@ def main() -> None:
     source = int(args.camera) if args.camera.isdigit() else args.camera
     capture = cv2.VideoCapture(source)
     if not capture.isOpened():
-        print("Камера не открылась. Проверьте разрешение: Системные настройки > Конфиденциальность > Камера.")
+        print("The camera did not open. Check the permission: System Settings > Privacy & Security > Camera.")
         return
 
     landmarker = make_landmarker()
@@ -78,7 +78,7 @@ def main() -> None:
         ok, frame = capture.read()
         if not ok:
             continue
-        frame = cv2.flip(frame, 1)  # зеркало, так привычнее
+        frame = cv2.flip(frame, 1)  # mirror, feels more natural
         hands = detect(landmarker, frame, started)
         frames += 1
         if hands:
@@ -86,17 +86,17 @@ def main() -> None:
             draw_hand(frame, hands[0])
         last_frame = frame
         if not args.no_window:
-            cv2.imshow("camera_test (q = выход)", frame)
+            cv2.imshow("camera_test (q = quit)", frame)
             if cv2.waitKey(1) & 0xFF == ord("q"):
                 break
 
     capture.release()
     cv2.destroyAllWindows()
     elapsed = time.time() - started
-    print(f"Кадров: {frames}, ~{frames / elapsed:.1f} к/с, с рукой: {with_hand}")
+    print(f"Frames: {frames}, ~{frames / elapsed:.1f} fps, with a hand: {with_hand}")
     if args.save and last_frame is not None:
         cv2.imwrite(args.save, last_frame)
-        print(f"Последний кадр: {args.save}")
+        print(f"Last frame: {args.save}")
 
 
 if __name__ == "__main__":

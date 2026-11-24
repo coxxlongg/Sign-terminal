@@ -1,9 +1,9 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// hmr: false — сайт открывают через прокси (relay), где WebSocket для автоперезагрузки не работает.
-// После правок кода страницу нужно обновлять вручную (F5).
-// proxy: /api уходит на Python-бэкенд (8000), /video на видео-сервер (8081).
+// hmr: false — the site is opened through a proxy (relay) where the hot-reload WebSocket does not work.
+// Reload the page manually (F5) after code changes.
+// proxy: /api goes to the Python backend (8000), /video to the video server (8081).
 export default defineConfig({
   plugins: [react()],
   server: {

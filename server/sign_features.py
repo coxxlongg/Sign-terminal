@@ -1,35 +1,35 @@
-"""Из записи жеста (кадры × 150 точек, см. landmarks.py) делает один вектор признаков для модели.
+"""Turns one sign recording (frames × 150 numbers, see landmarks.py) into a single feature vector.
 
-Одинаково используется при обучении (train.py) и при распознавании (recognize.py) —
-поэтому любые изменения здесь требуют переобучить модель.
+Used the same way in training (train.py) and in recognition (recognize.py),
+so any change here requires retraining the model.
 
-Шаги:
-  1. Нормализация: начало координат — середина плеч, единица длины — ширина плеч.
-     Тогда неважно, где человек стоит в кадре и насколько он далеко от камеры.
-  2. Пропуски: если рука пропала на пару кадров, берём её положение из ближайшего кадра, где она была.
-  3. Ровно N_FRAMES кадров по времени: камера даёт разный FPS, а модели нужен вектор одной длины.
-  4. Сжатие: средние положения по SEGMENTS отрезкам времени (порядок движения: «рука вверх» ≠ «рука вниз»)
-     + по каждой точке среднее, разброс, минимум, максимум и скорость за всю запись.
-     На малом датасете это работает заметно лучше, чем подавать модели все кадры подряд.
+Steps:
+  1. Normalization: the origin is the midpoint between the shoulders, the unit is the shoulder width.
+     Then it does not matter where the person stands in the frame or how far from the camera.
+  2. Gaps: if a hand disappears for a few frames, take its position from the nearest frame where it was seen.
+  3. Exactly N_FRAMES frames in time: the camera FPS varies, but the model needs a fixed-length vector.
+  4. Compression: mean positions over SEGMENTS time segments (movement order: "hand up" != "hand down")
+     + for every point the mean, spread, minimum, maximum and speed over the whole clip.
+     On a small dataset this works noticeably better than feeding the model every frame.
 """
 import numpy as np
 
 N_FRAMES = 30
 CLIP_SECONDS = 2.0
 SEGMENTS = 5
-POINT_FEATURES = 42 * 2 + 7 * 2  # обе руки (x, y), 7 точек позы (x, y)
-FEATURES = POINT_FEATURES * (SEGMENTS + 5) + 2  # + доля кадров, где видна левая / правая рука
+POINT_FEATURES = 42 * 2 + 7 * 2  # both hands (x, y), 7 pose points (x, y)
+FEATURES = POINT_FEATURES * (SEGMENTS + 5) + 2  # + share of frames where the left / right hand is visible
 
 _HAND = [np.arange(side * 63, side * 63 + 63).reshape(21, 3)[:, :2].ravel() for side in (0, 1)]
 _POSE = np.arange(128, 149).reshape(7, 3)[:, :2].ravel()
-_L_SHOULDER, _R_SHOULDER = 1, 2  # номера в 7 точках позы: нос, плечи, локти, запястья
+_L_SHOULDER, _R_SHOULDER = 1, 2  # indices among the 7 pose points: nose, shoulders, elbows, wrists
 
 
 def _reference(x: np.ndarray) -> tuple[np.ndarray, float]:
-    """Середина плеч и ширина плеч по всей записи (медиана — устойчиво к дрожанию)."""
+    """Shoulder midpoint and shoulder width over the whole clip (median is robust to jitter)."""
     has_pose = x[:, 149] > 0
     if not has_pose.any():
-        return np.array([0.5, 0.5], np.float32), 0.25  # без позы — центр кадра, примерный масштаб
+        return np.array([0.5, 0.5], np.float32), 0.25  # no pose: frame center and a rough scale
     pose = x[has_pose][:, _POSE].reshape(-1, 7, 2)
     left, right = pose[:, _L_SHOULDER], pose[:, _R_SHOULDER]
     center = np.median((left + right) / 2, axis=0)
@@ -38,7 +38,7 @@ def _reference(x: np.ndarray) -> tuple[np.ndarray, float]:
 
 
 def _fill_gaps(points: np.ndarray, present: np.ndarray) -> np.ndarray:
-    """Для кадров, где точек нет, копирует ближайший кадр, где они есть."""
+    """For frames without points, copies the nearest frame that has them."""
     if present.all() or not present.any():
         return points
     idx = np.flatnonzero(present)
@@ -47,7 +47,7 @@ def _fill_gaps(points: np.ndarray, present: np.ndarray) -> np.ndarray:
 
 
 def clip_features(x: np.ndarray, t: np.ndarray, rng: np.random.Generator | None = None) -> np.ndarray:
-    """Вектор FEATURES чисел для одной записи. rng — для случайных искажений при обучении."""
+    """A vector of FEATURES numbers for one clip. rng enables random distortions for training."""
     if len(x) == 0:
         return np.zeros(FEATURES, np.float32)
     seq = sequence(x, t, rng)
@@ -59,7 +59,7 @@ def clip_features(x: np.ndarray, t: np.ndarray, rng: np.random.Generator | None 
 
 
 def sequence(x: np.ndarray, t: np.ndarray, rng: np.random.Generator | None = None) -> np.ndarray:
-    """Нормализованная запись: N_FRAMES кадров × (POINT_FEATURES + 2 флага рук)."""
+    """Normalized clip: N_FRAMES frames × (POINT_FEATURES + 2 hand flags)."""
     x = np.asarray(x, np.float32)
     t = np.asarray(t, np.float32)
     center, scale = _reference(x)
@@ -77,16 +77,16 @@ def sequence(x: np.ndarray, t: np.ndarray, rng: np.random.Generator | None = Non
     pose = _fill_gaps((x[:, _POSE].reshape(-1, 7, 2) - center) / scale, has_pose)
     if not has_pose.any():
         pose = np.zeros_like(pose)
-    points = np.concatenate(parts + [pose], axis=1)  # кадры × 49 точек × 2
+    points = np.concatenate(parts + [pose], axis=1)  # frames × 49 points × 2
     visible = np.concatenate([np.repeat(flags[0][:, None], 21, 1), np.repeat(flags[1][:, None], 21, 1),
                               np.repeat(has_pose[:, None], 7, 1)], axis=1) > 0
-    visible |= np.abs(points).sum(axis=2) > 0  # заполненные пропуски тоже считаем видимыми
+    visible |= np.abs(points).sum(axis=2) > 0  # filled gaps also count as visible
 
-    # Время: N_FRAMES моментов от начала до конца записи
+    # Time: N_FRAMES moments from the start to the end of the clip
     duration = float(t[-1]) if len(t) > 1 else CLIP_SECONDS
     targets = np.linspace(0, duration, N_FRAMES)
     if rng is not None:
-        # Искажения: чуть быстрее/медленнее, сдвиг, масштаб, поворот — как будто другой человек
+        # Distortions: slightly faster/slower, shift, scale, rotation, as if it were another person
         stretch = rng.uniform(0.85, 1.15)
         targets = np.clip(targets * stretch + rng.uniform(-0.1, 0.1) * duration, 0, duration)
         angle = np.deg2rad(rng.uniform(-10, 10))

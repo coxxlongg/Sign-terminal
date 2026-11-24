@@ -1,6 +1,6 @@
 import type { ChatEvent, DialogSummary, Stats } from "./types";
 
-// Один запрос к бэкенду. При ошибке бросаем текст из detail (например, «Нет связи с брокером»)
+// One backend request. On error, throws the text from detail (e.g. «Нет связи с брокером», "no broker connection")
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init);
   if (!response.ok) {

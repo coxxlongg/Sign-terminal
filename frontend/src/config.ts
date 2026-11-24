@@ -1,4 +1,4 @@
-// Готовые фразы для кнопок (меняйте здесь)
+// Quick phrases for the reply buttons (Russian, shown on the terminal; edit here)
 export const quickReplies = [
   "Здравствуйте",
   "Подождите, пожалуйста",

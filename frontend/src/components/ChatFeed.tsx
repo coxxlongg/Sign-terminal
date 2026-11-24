@@ -4,7 +4,7 @@ import Icon from "./Icon";
 
 const sourceLabel = { text: "текст", quick: "готовая фраза", voice: "голос" } as const;
 
-// Подпись под пузырём: жест · 96% · 14:02
+// Caption under a bubble: sign · 96% · 14:02
 function meta(e: ChatEvent): string {
   if (e.kind === "reply" && e.source) return `${sourceLabel[e.source]} · ${e.ts}`;
   if (e.kind === "help") return `тревога · ${e.ts}`;
@@ -32,7 +32,7 @@ function Message({ e }: { e: ChatEvent }) {
 
 export default function ChatFeed({ feed }: { feed: ChatEvent[] }) {
   const bottom = useRef<HTMLDivElement>(null);
-  // Фигурные скобки обязательны: эффект не должен ничего возвращать
+  // The braces matter: an effect must not return anything
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [feed.length]);

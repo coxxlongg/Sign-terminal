@@ -1,24 +1,24 @@
-"""Запись датасета жестов с движением (обе руки).
+"""Records the dynamic two-hand sign dataset.
 
-Видео НЕ сохраняется — только точки рук и плеч (см. landmarks.py). Так и легче, и нет лиц людей.
+No video is saved — only hand and shoulder points (see landmarks.py). Smaller, and no faces are stored.
 
-Запуск (из своего Терминала, чтобы macOS дал доступ к камере):
+Run (from your own Terminal app, so that macOS grants camera access):
     uv run --group server python server/record_dataset.py --person p1
-    --person   код человека, НЕ имя: p1, p2, ... (нужен, чтобы проверять модель на «новом» человеке)
-    --camera   номер камеры или URL потока (ESP32-CAM: http://<ip>:81/stream), по умолчанию 0
+    --person   person code, NOT a name: p1, p2, ... (needed to test the model on an "unseen" person)
+    --camera   camera index or stream URL (ESP32-CAM: http://<ip>:81/stream), default 0
 
-Как записывать:
-    A / D (или стрелки) — выбрать слово
-    ПРОБЕЛ — начать серию повторов; ещё раз ПРОБЕЛ — остановить
-        каждый повтор: «Приготовьтесь» (руки опущены) -> «ЖЕСТ!» 2 секунды -> руки опустить
-    X — удалить последний повтор (если ошиблись)
-    Q или Esc — выход
-Нужно по 40 повторов каждого слова от каждого человека, плюс «НЕТ ЖЕСТА»: в нём делайте
-обычные движения, которые жестом НЕ являются (поправить волосы, почесаться, просто стоять).
+How to record (the on-screen text is in Russian):
+    A / D (or arrow keys) — choose the word
+    SPACE — start a series of repeats; SPACE again — stop
+        each repeat: "get ready" (hands down) -> "SIGN!" for 2 seconds -> lower the hands
+    X — delete the last repeat (if you made a mistake)
+    Q or Esc — quit
+Record 40 repeats of each word from each person, plus «НЕТ ЖЕСТА» ("no sign"): in it, make ordinary
+movements that are NOT signs (fix your hair, scratch, just stand).
 
-Куда пишется:
-    data/dataset/<слово>/<человек>_<время>.npz   — x: точки по кадрам (кадры × 150), t: время кадра в секундах
-    data/dataset/index.csv                       — список всех записей
+Output:
+    data/dataset/<word>/<person>_<time>.npz   — x: points per frame (frames × 150), t: frame time in seconds
+    data/dataset/index.csv                    — list of all recordings
 """
 import argparse
 import csv
@@ -38,7 +38,7 @@ DATA_DIR = Path("data/dataset")
 INDEX_FIELDS = ["file", "sign", "person", "recorded_at", "frames", "seconds", "fps", "hand_ratio", "pose"]
 FONT_PATHS = ["/System/Library/Fonts/Supplemental/Arial.ttf", "/Library/Fonts/Arial.ttf", "DejaVuSans.ttf"]
 
-# Коды клавиш: латиница, та же клавиша в русской раскладке, стрелки (macOS / Windows / Linux)
+# Key codes: Latin letter, the same key in the Russian layout, arrows (macOS / Windows / Linux)
 KEYS_PREV = {ord("a"), ord("A"), ord("ф"), ord("Ф"), 63234, 2424832, 65361}
 KEYS_NEXT = {ord("d"), ord("D"), ord("в"), ord("В"), 63235, 2555904, 65363}
 KEYS_DELETE = {ord("x"), ord("X"), ord("ч"), ord("Ч"), 8, 127}
@@ -46,7 +46,7 @@ KEYS_QUIT = {ord("q"), ord("Q"), ord("й"), ord("Й"), 27}
 
 
 class Recorder:
-    """Серия повторов одного слова: состояния, буфер кадров, сохранение. Без камеры и окна."""
+    """A series of repeats of one word: states, frame buffer, saving. No camera or window here."""
 
     def __init__(self, data_dir: Path, person: str, has_pose: bool):
         self.data_dir = data_dir
@@ -60,7 +60,7 @@ class Recorder:
         self.times: list[float] = []
         self.last_saved: Path | None = None
         self.message = ""
-        self.counts = self._load_counts()  # (слово, человек) -> сколько повторов
+        self.counts = self._load_counts()  # (word, person) -> number of repeats
 
     def _load_counts(self) -> Counter:
         counts = Counter()
@@ -77,7 +77,7 @@ class Recorder:
         return sum(n for (s, _), n in self.counts.items() if s == sign)
 
     def toggle(self, now: float) -> None:
-        """ПРОБЕЛ: начать или остановить серию. Остановка посреди записи — повтор выбрасывается."""
+        """SPACE: start or stop a series. Stopping in the middle of a recording discards that repeat."""
         if self.state == "idle":
             self._go("ready", now)
             self.message = ""
@@ -86,7 +86,7 @@ class Recorder:
             self.message = "Серия остановлена"
 
     def tick(self, now: float, vec: np.ndarray) -> None:
-        """Вызывается на каждом кадре."""
+        """Called on every frame."""
         elapsed = now - self.state_since
         if self.state == "ready" and elapsed >= READY_SECONDS:
             self._go("record", now)
@@ -107,7 +107,7 @@ class Recorder:
     def _finish_clip(self) -> None:
         x = np.stack(self.frames) if self.frames else np.zeros((0, FEATURES), np.float32)
         hand_ratio = float(np.mean(np.maximum(x[:, 126], x[:, 127]))) if len(x) else 0.0
-        # Для «нет жеста» руки могут быть не видны — это нормально
+        # For "none" the hands may be invisible, which is fine
         if self.sign != "none" and hand_ratio < MIN_HAND_RATIO:
             self.message = f"Руки почти не видно ({hand_ratio:.0%} кадров) — повтор не сохранён"
             return
@@ -143,7 +143,7 @@ class Recorder:
         self.message = f"Сохранено: {len(x)} кадров"
 
     def delete_last(self) -> None:
-        """X: удалить последний сохранённый повтор (файл и строку в index.csv)."""
+        """X: delete the last saved repeat (its file and its row in index.csv)."""
         if self.last_saved is None:
             self.message = "Нечего удалять"
             return
@@ -162,7 +162,7 @@ class Recorder:
 
 
 # ----------------------------------------------------------------------
-# Экран записи
+# Recording screen (Russian UI)
 # ----------------------------------------------------------------------
 def load_font(size: int):
     for path in FONT_PATHS:
@@ -179,7 +179,7 @@ STATE_TEXT = {"idle": ("ПРОБЕЛ — старт", (148, 163, 184)), "ready":
 
 
 def render(frame, rec: Recorder, sign_name: str, hint: str, hands_count: int) -> np.ndarray:
-    """Подписи по-русски поверх кадра (OpenCV не умеет кириллицу, поэтому Pillow)."""
+    """Russian captions over the frame (OpenCV cannot draw Cyrillic, so Pillow is used)."""
     height, width = frame.shape[:2]
     if rec.state in ("ready", "record"):
         color = (68, 68, 239) if rec.state == "record" else (36, 191, 251)  # BGR
@@ -206,10 +206,10 @@ def render(frame, rec: Recorder, sign_name: str, hint: str, hands_count: int) ->
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Запись датасета жестов с движением")
-    parser.add_argument("--person", required=True, help="код человека, не имя: p1, p2, ...")
-    parser.add_argument("--camera", default="0", help="номер камеры или URL потока")
-    parser.add_argument("--no-pose", action="store_true", help="не искать плечи даже если есть модель позы")
+    parser = argparse.ArgumentParser(description="Record the dynamic sign dataset")
+    parser.add_argument("--person", required=True, help="person code, not a name: p1, p2, ...")
+    parser.add_argument("--camera", default="0", help="camera index or stream URL")
+    parser.add_argument("--no-pose", action="store_true", help="do not track shoulders even if the pose model exists")
     return parser.parse_args()
 
 
@@ -218,13 +218,13 @@ def main() -> None:
     source = int(args.camera) if args.camera.isdigit() else args.camera
     capture = cv2.VideoCapture(source)
     if not capture.isOpened():
-        print("Камера не открылась. Запускайте из своего Терминала и разрешите доступ к камере "
-              "(Системные настройки > Конфиденциальность и безопасность > Камера).")
+        print("The camera did not open. Run this from your own Terminal app and allow camera access "
+              "(System Settings > Privacy & Security > Camera).")
         return
 
     tracker = Tracker(use_pose=not args.no_pose)
     if not tracker.has_pose:
-        print("Модели позы нет (models/pose_landmarker_lite.task) — пишу только руки, плечи будут нулями.")
+        print("No pose model (models/pose_landmarker_lite.task): recording hands only, shoulders will be zeros.")
     rec = Recorder(DATA_DIR, args.person, tracker.has_pose)
     names = {sid: name for sid, name, _ in SIGNS}
     hints = {sid: hint for sid, _, hint in SIGNS}
@@ -236,16 +236,16 @@ def main() -> None:
     while True:
         ok, frame = capture.read()
         if not ok:
-            # Камера бывает занята пару секунд (другая программа ещё не отпустила её) — ждём
+            # The camera can be busy for a couple of seconds (another program has not released it yet), so wait
             failed_since = failed_since or time.monotonic()
             if time.monotonic() - failed_since > 5:
-                print("Кадры не приходят 5 секунд — камеру заняла другая программа "
-                      "(старое окно записи, вкладка сайта с камерой, FaceTime, Zoom)?")
+                print("No frames for 5 seconds. Is another program using the camera "
+                      "(an old recording window, a browser tab with the camera, FaceTime, Zoom)?")
                 break
             time.sleep(0.1)
             continue
         failed_since = None
-        frame = cv2.flip(frame, 1)  # зеркало, как в stream.py
+        frame = cv2.flip(frame, 1)  # mirror, as in stream.py
         now = time.monotonic()
         vec, hands, pose = tracker.process(frame, int((now - started) * 1000))
         rec.tick(now, vec)
@@ -269,7 +269,7 @@ def main() -> None:
 
     capture.release()
     cv2.destroyAllWindows()
-    print("Записано у этого человека:")
+    print("Recorded for this person:")
     for sid in order:
         print(f"  {names[sid]:<15} {rec.mine(sid):>3}/{TARGET_PER_PERSON}")
 

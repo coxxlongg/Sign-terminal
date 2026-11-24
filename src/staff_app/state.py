@@ -1,4 +1,4 @@
-"""Состояние диалога: текущий диалог, лента, статусы терминала, тревога. Без веб-фреймворков."""
+"""Dialog state: current dialog, feed, terminal statuses, alarm. No web framework here."""
 from dataclasses import dataclass, field
 
 from . import config, events, storage
@@ -8,7 +8,7 @@ from .mqtt_client import Message
 
 @dataclass
 class TerminalStatus:
-    """None значит «данных ещё не было»."""
+    """None means "no data yet"."""
 
     online: bool | None = None
     present: bool | None = None
@@ -19,14 +19,14 @@ class TerminalStatus:
 @dataclass
 class DialogState:
     dialog_id: str = ""
-    active: bool = False  # идёт ли диалог (посетитель у терминала)
+    active: bool = False  # whether a dialog is in progress (a visitor is at the terminal)
     feed: list[Event] = field(default_factory=list)
     status: TerminalStatus = field(default_factory=TerminalStatus)
-    alarm_time: str = ""  # непустая строка = показывать красную плашку
-    notice_time: str = ""  # непустая строка = показывать оранжевую плашку
+    alarm_time: str = ""  # non-empty string = show the red banner
+    notice_time: str = ""  # non-empty string = show the orange banner
 
     def start_dialog(self) -> None:
-        """Начинает новый диалог: лента очищается, старый остаётся в журнале."""
+        """Starts a new dialog: the feed is cleared, the old one stays in the log."""
         self.dialog_id = events.new_dialog_id()
         self.active = True
         self.feed = []
@@ -36,11 +36,11 @@ class DialogState:
             self.start_dialog()
 
     def end_dialog(self) -> None:
-        """Закрывает диалог. Лента остаётся на экране, пока не начнётся следующий."""
+        """Closes the dialog. The feed stays on screen until the next one starts."""
         self.active = False
 
     def add_event(self, event: Event) -> None:
-        """Кладёт событие в ленту и в журнал."""
+        """Adds an event to the feed and to the log."""
         self.feed.append(event)
         storage.append(event)
 
@@ -75,7 +75,7 @@ def _on_presence(state: DialogState, payload: dict) -> None:
     state.status.present = present
     state.status.distance_cm = payload.get("distance_cm")
     if present and not state.active:
-        _visitor_came(state)  # новый посетитель: новый диалог без подтверждения
+        _visitor_came(state)  # new visitor: new dialog without confirmation
     elif not present and state.active:
         _visitor_left(state)
 
@@ -88,7 +88,7 @@ def _on_status(state: DialogState, payload: object) -> None:
     state.status.online = payload == "online"
 
 
-# Какой топик какой функцией обрабатывается
+# Which function handles which topic
 HANDLERS = {
     config.TOPIC_GESTURE: _on_gesture,
     config.TOPIC_PRESENCE: _on_presence,
@@ -98,7 +98,7 @@ HANDLERS = {
 
 
 def apply(state: DialogState, message: Message) -> None:
-    """Обновляет состояние по одному входящему сообщению."""
+    """Updates the state from one incoming message."""
     handler = HANDLERS.get(message.topic)
     if handler:
         handler(state, message.payload)

@@ -9,7 +9,7 @@ interface Props {
   brokerOnline: boolean;
 }
 
-// Статус-таблетка: зелёная, если всё хорошо, серая если нет
+// Status pill: green when everything is fine, grey otherwise
 function Pill({ ok, children }: { ok: boolean; children: string }) {
   const tone = ok ? "bg-[#E7F5EC] text-[#14532D]" : "bg-[#EEF1F5] text-[#4A5261]";
   const dot = ok ? "bg-[#16A34A]" : "bg-[#94A3B8]";

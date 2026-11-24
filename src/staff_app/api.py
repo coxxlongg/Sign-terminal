@@ -1,4 +1,4 @@
-"""HTTP-API для фронта. Запуск: uv run uvicorn staff_app.api:app --host 0.0.0.0 --port 8000"""
+"""HTTP API for the frontend. Run: uv run uvicorn staff_app.api:app --host 0.0.0.0 --port 8000"""
 import asyncio
 import json
 from contextlib import asynccontextmanager
@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from . import history, storage
 from .backend import Backend, NoConnection
 
-POLL_S = 0.3  # как часто проверяем новые MQTT-сообщения
+POLL_S = 0.3  # how often to check for new MQTT messages
 
 
 class ReplyIn(BaseModel):
@@ -19,7 +19,7 @@ class ReplyIn(BaseModel):
 
 
 class Hub:
-    """Рассылает снимок состояния всем открытым вкладкам (SSE)."""
+    """Broadcasts a state snapshot to every open tab (SSE)."""
 
     def __init__(self, backend: Backend) -> None:
         self.backend = backend
@@ -30,7 +30,7 @@ class Hub:
         while True:
             self.backend.poll()
             snap = self.backend.snapshot()
-            if snap != self.last:  # шлём только если что-то изменилось
+            if snap != self.last:  # send only when something changed
                 self.last = snap
                 for queue in self.queues:
                     queue.put_nowait(snap)
@@ -59,7 +59,7 @@ def sse(data: dict) -> str:
     return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-# --- диалог (текущее состояние) ---
+# --- dialog (current state) ---
 
 @app.get("/api/state")
 async def get_state(backend: Backend = Depends(get_backend)):
@@ -79,7 +79,7 @@ async def stream(request: Request):
                 try:
                     yield sse(await asyncio.wait_for(queue.get(), timeout=15))
                 except asyncio.TimeoutError:
-                    yield ": ping\n\n"  # чтобы соединение не закрывали прокси
+                    yield ": ping\n\n"  # keeps proxies from closing the connection
         finally:
             hub.queues.discard(queue)
 
@@ -108,7 +108,7 @@ async def ack_notice(backend: Backend = Depends(get_backend)):
     return {"ok": True}
 
 
-# --- история ---
+# --- history ---
 
 @app.get("/api/stats")
 async def get_stats():

@@ -1,7 +1,7 @@
-"""Фейковый терминал: проверяем сайт без железа.
+"""Fake terminal: test the website without hardware.
 
-Публикует случайные gesture / presence / light / status и печатает всё, что приходит в reply.
-Запуск: uv run python tools/fake_terminal.py
+Publishes random gesture / presence / light / status messages and prints everything that arrives in reply.
+Run: uv run python tools/fake_terminal.py
 """
 import json
 import random
@@ -13,8 +13,8 @@ import paho.mqtt.client as mqtt
 from staff_app import config
 
 WORDS = ["здравствуйте", "спасибо", "да", "нет", "документ", "где", "подождите"]
-HELP_CHANCE = 0.15  # как часто вместо обычного слова шлём «помощь»
-PAUSE_S = 3  # пауза между событиями
+HELP_CHANCE = 0.15  # how often «помощь» (help) is sent instead of a normal word
+PAUSE_S = 3  # pause between events
 
 
 def now() -> str:
@@ -29,11 +29,11 @@ def send(client: mqtt.Client, topic: str, payload, retain: bool = False) -> None
 
 def on_connect(client, userdata, flags, reason_code, properties) -> None:
     client.subscribe(config.TOPIC_REPLY)
-    print("Подключено к брокеру, жду ответы сотрудника...")
+    print("Connected to the broker, waiting for staff replies...")
 
 
 def on_message(client, userdata, msg) -> None:
-    print(f"<- ОТВЕТ СОТРУДНИКА ({msg.topic}): {msg.payload.decode('utf-8')}")
+    print(f"<- STAFF REPLY ({msg.topic}): {msg.payload.decode('utf-8')}")
 
 
 def build_client() -> mqtt.Client:
@@ -42,7 +42,7 @@ def build_client() -> mqtt.Client:
         client.username_pw_set(config.MQTT_USER, config.MQTT_PASSWORD)
     if config.MQTT_TLS:
         client.tls_set()
-    # Если скрипт оборвётся, брокер сам объявит, что терминал оффлайн
+    # If the script dies, the broker announces that the terminal is offline
     client.will_set(config.TOPIC_STATUS, json.dumps("offline"), retain=True)
     client.on_connect = on_connect
     client.on_message = on_message

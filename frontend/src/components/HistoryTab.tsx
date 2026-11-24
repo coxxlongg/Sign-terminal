@@ -42,7 +42,7 @@ function DialogRow({ d, selected, active, onOpen, onDelete }: {
         <span className="truncate text-sm text-[#5A6372]">{d.preview || "без слов посетителя"}</span>
         <span className="text-xs text-[#5A6372]">Посетитель: {d.visitorCount} · Ответов: {d.staffCount}</span>
       </div>
-      {/* Обёртка, чтобы клик по корзине не открывал диалог */}
+      {/* Wrapper so that clicking the trash icon does not open the dialog */}
       <div onClick={(e) => e.stopPropagation()}>
         <Button isIconOnly size="sm" variant="light" isDisabled={active} aria-label="Удалить диалог" onPress={onDelete}>
           <Icon name="trash" size={17} />
@@ -76,7 +76,7 @@ function ConfirmModal({ confirm, onClose }: { confirm: Confirm | null; onClose: 
   );
 }
 
-// activeId: идущий сейчас диалог (его нельзя удалить)
+// activeId: the dialog in progress (it cannot be deleted)
 export default function HistoryTab({ activeId }: { activeId: string }) {
   const [stats, setStats] = useState<Stats | null>(null);
   const [dialogs, setDialogs] = useState<DialogSummary[]>([]);

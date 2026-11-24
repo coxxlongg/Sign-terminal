@@ -1,6 +1,6 @@
-"""Скачивает модели MediaPipe в папку models/ (в git их нет — они большие и общедоступные).
+"""Downloads the MediaPipe models into models/ (they are not in git: large and publicly available).
 
-Запуск:
+Run:
     uv run --group server python tools/download_models.py
 """
 import urllib.request
@@ -20,13 +20,13 @@ def main() -> None:
     for name, url in MODELS.items():
         path = folder / name
         if path.exists() and path.stat().st_size > 0:
-            print(f"уже есть: {path}")
+            print(f"already present: {path}")
             continue
-        print(f"скачиваю {name}…")
+        print(f"downloading {name}...")
         tmp = path.with_suffix(".part")
         urllib.request.urlretrieve(url, tmp)
         tmp.rename(path)
-        print(f"  готово: {path} ({path.stat().st_size / 1e6:.1f} МБ)")
+        print(f"  done: {path} ({path.stat().st_size / 1e6:.1f} MB)")
 
 
 if __name__ == "__main__":

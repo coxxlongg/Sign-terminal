@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-// Небольшой набор линейных SVG-иконок (24x24), без внешних зависимостей
+// A small set of line SVG icons (24x24), no external dependencies
 const paths: Record<string, ReactNode> = {
   hand: (
     <>

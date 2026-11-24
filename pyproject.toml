@@ -1,7 +1,7 @@
 [project]
 name = "staff-app"
 version = "0.1.0"
-description = "Сайт сотрудника для IoT-терминала перевода жестового языка"
+description = "IoT sign language communication terminal: recognition server and staff website"
 authors = [
     { name = "coxxlongg", email = "150516651+coxxlongg@users.noreply.github.com" }
 ]

@@ -1,1 +1,1 @@
-"""Сайт сотрудника: общение с IoT-терминалом через MQTT."""
+"""Staff website backend: talks to the IoT terminal over MQTT."""

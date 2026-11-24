@@ -1,13 +1,13 @@
-"""Настройки приложения сотрудника.
+"""Staff app settings.
 
-Всё, что может отличаться на разных компьютерах, берём из файла .env.
-Всё, что хочется быстро поменять руками (готовые фразы), лежит ниже в этом файле.
+Everything that may differ between computers comes from the .env file.
+Things you may want to edit by hand (quick phrases) are below in this file.
 """
 import os
 
 from dotenv import load_dotenv
 
-# Читаем .env из корня проекта (если файла нет, берутся значения по умолчанию)
+# Read .env from the project root (defaults are used if the file is missing)
 load_dotenv()
 
 # --- MQTT ---
@@ -15,31 +15,31 @@ MQTT_HOST = os.getenv("MQTT_HOST", "localhost")
 MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
 MQTT_USER = os.getenv("MQTT_USER", "")
 MQTT_PASSWORD = os.getenv("MQTT_PASSWORD", "")
-# Порт 8883 значит HiveMQ Cloud, там нужно шифрование TLS
+# Port 8883 means HiveMQ Cloud, which requires TLS
 MQTT_TLS = MQTT_PORT == 8883
 
-# --- Терминал ---
+# --- Terminal ---
 TERMINAL_ID = os.getenv("TERMINAL_ID", "1")
 
-# Названия топиков (контракт описан в software-architecture.md)
+# Topic names (the contract is described in software-architecture.md)
 TOPIC_GESTURE = f"terminal/{TERMINAL_ID}/gesture"
 TOPIC_TOUCH = f"terminal/{TERMINAL_ID}/touch"
 TOPIC_PRESENCE = f"terminal/{TERMINAL_ID}/presence"
 TOPIC_LIGHT = f"terminal/{TERMINAL_ID}/light"
 TOPIC_STATUS = f"terminal/{TERMINAL_ID}/status"
-TOPIC_REPLY = f"terminal/{TERMINAL_ID}/reply"  # сюда сайт публикует ответ сотрудника
+TOPIC_REPLY = f"terminal/{TERMINAL_ID}/reply"  # the website publishes staff replies here
 
-# На что подписываемся
+# Topics we subscribe to
 SUBSCRIBE_TOPICS = [TOPIC_GESTURE, TOPIC_TOUCH, TOPIC_PRESENCE, TOPIC_LIGHT, TOPIC_STATUS]
 
-# --- Журнал ---
+# --- Event log ---
 LOG_PATH = os.getenv("LOG_PATH", "data/log.csv")
 
-# --- Видео ---
+# --- Video ---
 VIDEO_URL = os.getenv("VIDEO_URL", "http://localhost:8081/video")
 
-# --- Готовые фразы сотрудника (кнопки на вкладке «Диалог») ---
-# Чтобы добавить или убрать фразу, просто правьте этот список.
+# --- Staff quick phrases (buttons on the dialog tab; Russian, shown on the terminal) ---
+# To add or remove a phrase, edit this list.
 QUICK_REPLIES = [
     "Здравствуйте",
     "Подождите, пожалуйста",
@@ -49,5 +49,5 @@ QUICK_REPLIES = [
     "Повторите, пожалуйста",
 ]
 
-# Слово жеста, которое считается тревогой
+# The sign word that raises the help alarm
 HELP_WORD = "помощь"

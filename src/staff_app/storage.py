@@ -1,4 +1,4 @@
-"""Журнал событий в CSV: дописать, прочитать, удалить диалог."""
+"""CSV event log: append, read, delete a dialog."""
 import csv
 import threading
 from dataclasses import asdict, fields
@@ -10,7 +10,7 @@ from . import config
 from .events import Event
 
 COLUMNS = [f.name for f in fields(Event)]
-_lock = threading.Lock()  # запись и удаление не должны идти одновременно
+_lock = threading.Lock()  # writing and deleting must not happen at the same time
 
 
 def _path() -> Path:
@@ -18,7 +18,7 @@ def _path() -> Path:
 
 
 def _archive_if_old_format(path: Path) -> None:
-    """Если файл от старой версии (другие колонки), откладываем его в сторону."""
+    """If the file is from an old version (different columns), move it aside."""
     if not path.exists():
         return
     with path.open(encoding="utf-8") as f:
@@ -28,7 +28,7 @@ def _archive_if_old_format(path: Path) -> None:
 
 
 def append(event: Event) -> None:
-    """Дописывает событие в конец файла. Папку и заголовок создаёт сам."""
+    """Appends an event to the file. Creates the folder and header if needed."""
     path = _path()
     with _lock:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -42,7 +42,7 @@ def append(event: Event) -> None:
 
 
 def read_all() -> pd.DataFrame:
-    """Читает весь журнал (все колонки как текст). Нет файла: пустая таблица."""
+    """Reads the whole log (all columns as text). No file: an empty table."""
     path = _path()
     if not path.exists():
         return pd.DataFrame(columns=COLUMNS)
@@ -51,13 +51,13 @@ def read_all() -> pd.DataFrame:
 
 
 def delete_dialog(dialog_id: str) -> None:
-    """Удаляет все строки диалога из файла."""
+    """Deletes all rows of a dialog from the file."""
     df = read_all()
     _write(df[df.dialog_id != dialog_id])
 
 
 def delete_all(keep_dialog_id: str | None = None) -> None:
-    """Удаляет всё, кроме текущего (активного) диалога."""
+    """Deletes everything except the current (active) dialog."""
     df = read_all()
     _write(df[df.dialog_id == keep_dialog_id] if keep_dialog_id else df.iloc[0:0])
 

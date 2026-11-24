@@ -1,16 +1,16 @@
-"""Точки тела для модели с движением: обе руки + (если есть модель) плечи и локти.
+"""Body points for the dynamic-sign model: both hands + (if the model is available) shoulders and elbows.
 
-На каждый кадр получается вектор из FEATURES = 150 чисел:
-  [0:63]    левая рука, 21 точка × (x, y, z)        — нули, если руки нет
-  [63:126]  правая рука, 21 точка × (x, y, z)       — нули, если руки нет
-  [126]     1, если левая рука найдена
-  [127]     1, если правая рука найдена
-  [128:149] поза: нос, плечи, локти, запястья, 7 точек × (x, y, z) — нули без модели позы
-  [149]     1, если поза найдена
-Координаты сырые (0..1 от размера кадра). Нормализация делается при обучении,
-поэтому её можно менять, не перезаписывая датасет.
+Every frame becomes a vector of FEATURES = 150 numbers:
+  [0:63]    left hand, 21 points × (x, y, z)         — zeros if there is no hand
+  [63:126]  right hand, 21 points × (x, y, z)        — zeros if there is no hand
+  [126]     1 if the left hand was found
+  [127]     1 if the right hand was found
+  [128:149] pose: nose, shoulders, elbows, wrists, 7 points × (x, y, z) — zeros without the pose model
+  [149]     1 if the pose was found
+Coordinates are raw (0..1 of the frame size). Normalization happens during training,
+so it can be changed without re-recording the dataset.
 
-Кадр должен быть уже отзеркален (как в stream.py), иначе «левая» и «правая» поменяются местами.
+The frame must already be mirrored (as in stream.py), otherwise "left" and "right" swap.
 """
 from pathlib import Path
 
@@ -23,15 +23,15 @@ from mediapipe.tasks.python import vision
 from hands import DOT_COLOR, LINE_COLOR, draw_hand
 
 HAND_MODEL = "models/hand_landmarker.task"
-POSE_MODEL = "models/pose_landmarker_lite.task"  # необязательно: без него поза = нули
+POSE_MODEL = "models/pose_landmarker_lite.task"  # optional: without it the pose is zeros
 
-POSE_POINTS = [0, 11, 12, 13, 14, 15, 16]  # нос, плечи, локти, запястья
+POSE_POINTS = [0, 11, 12, 13, 14, 15, 16]  # nose, shoulders, elbows, wrists
 POSE_EDGES = [(11, 12), (11, 13), (13, 15), (12, 14), (14, 16)]
 FEATURES = 150
 
 
 class Tracker:
-    """Находит руки и позу на кадрах видео. Кадры подавать по порядку."""
+    """Finds hands and pose on video frames. Frames must be passed in order."""
 
     def __init__(self, use_pose: bool = True):
         self.hands = vision.HandLandmarker.create_from_options(vision.HandLandmarkerOptions(
@@ -53,8 +53,8 @@ class Tracker:
         return self.pose is not None
 
     def process(self, frame, timestamp_ms: int):
-        """Возвращает (вектор FEATURES чисел, найденные руки, найденная поза) для одного кадра."""
-        # MediaPipe требует, чтобы время кадров строго росло
+        """Returns (vector of FEATURES numbers, found hands, found pose) for one frame."""
+        # MediaPipe requires strictly increasing frame timestamps
         timestamp_ms = max(int(timestamp_ms), self._last_ts + 1)
         self._last_ts = timestamp_ms
 
@@ -66,7 +66,7 @@ class Tracker:
         hands = []
         for landmarks, handedness in zip(result.hand_landmarks, result.handedness):
             side = 0 if handedness[0].category_name == "Left" else 1
-            if vec[126 + side]:  # две руки с одной стороны — берём первую
+            if vec[126 + side]:  # two hands on the same side: keep the first
                 continue
             vec[side * 63:(side + 1) * 63] = [c for p in landmarks for c in (p.x, p.y, p.z)]
             vec[126 + side] = 1
@@ -83,7 +83,7 @@ class Tracker:
 
 
 def draw(frame, hands, pose) -> None:
-    """Рисует скелет рук и плеч на кадре."""
+    """Draws the hand and shoulder skeleton on the frame."""
     for landmarks in hands:
         draw_hand(frame, landmarks)
     if pose is not None:

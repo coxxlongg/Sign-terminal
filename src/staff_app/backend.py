@@ -1,10 +1,10 @@
-"""Связка MQTT + состояние диалога + журнал. Здесь вся логика сайта, API только вызывает её."""
+"""Ties together MQTT, dialog state and the log. All website logic lives here; the API only calls it."""
 from . import events, state as dialog
 from .mqtt_client import MqttClient
 
 
 class NoConnection(Exception):
-    """Нет связи с брокером: ответ отправить нельзя."""
+    """No connection to the broker: the reply cannot be sent."""
 
 
 class Backend:
@@ -16,12 +16,12 @@ class Backend:
         self.client.start()
 
     def poll(self) -> None:
-        """Забирает накопившиеся MQTT-сообщения и применяет их к состоянию."""
+        """Takes pending MQTT messages and applies them to the state."""
         for message in self.client.drain():
             dialog.apply(self.state, message)
 
     def reply(self, text: str, source: str) -> None:
-        """Отправляет ответ сотрудника на терминал и записывает его в диалог."""
+        """Sends the staff reply to the terminal and records it in the dialog."""
         self.state.ensure_dialog()
         event = events.make_reply(text, source, self.state.dialog_id)
         if not self.client.publish_reply(text, source, event.ts):
@@ -35,7 +35,7 @@ class Backend:
         self.state.notice_time = ""
 
     def snapshot(self) -> dict:
-        """Всё, что нужно фронту для диалога, одним словарём."""
+        """Everything the frontend needs for the dialog, as one dict."""
         s = self.state
         return {
             "broker": self.client.connected,

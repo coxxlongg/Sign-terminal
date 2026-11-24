@@ -1,15 +1,15 @@
-"""Добавляет к своему датасету записи, сделанные на другом компьютере.
+"""Adds recordings made on another computer to your dataset.
 
-Другой человек присылает свою папку data/dataset (можно архивом — распакуйте). Запуск:
-    uv run --group server python server/import_dataset.py путь/к/присланной/папке/dataset
+Someone sends their data/dataset folder (a zip is fine, unzip it). Run:
+    uv run --group server python server/import_dataset.py path/to/received/dataset
 
-Что делает:
-  - копирует файлы .npz в data/dataset/<слово>/ и дописывает строки в data/dataset/index.csv;
-  - пропускает записи, которые уже есть (можно запускать повторно с тем же архивом);
-  - НЕ добавляет людей, чей код (p1, p2, …) уже есть в вашем датасете с другими записями —
-    иначе два разных человека смешаются в одного и проверка «на новом человеке» станет нечестной.
-    Если это правда тот же человек (просто записывался на другом компьютере) — добавьте --same-person.
-После импорта переобучите модель: server/train.py
+What it does:
+  - copies the .npz files into data/dataset/<word>/ and appends rows to data/dataset/index.csv;
+  - skips recordings you already have (safe to run again with the same archive);
+  - does NOT add people whose code (p1, p2, ...) already exists in your dataset with other recordings,
+    otherwise two different people would merge into one and "unseen person" testing would be unfair.
+    If it really is the same person (who recorded on another computer), add --same-person.
+Retrain the model after importing: server/train.py
 """
 import argparse
 import csv
@@ -29,18 +29,18 @@ def read_index(folder: Path) -> list[dict]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Импорт записей жестов с другого компьютера")
-    parser.add_argument("source", type=Path, help="присланная папка dataset (в ней index.csv)")
+    parser = argparse.ArgumentParser(description="Import sign recordings from another computer")
+    parser.add_argument("source", type=Path, help="the received dataset folder (contains index.csv)")
     parser.add_argument("--same-person", action="store_true",
-                        help="разрешить коды людей, которые уже есть у вас (это тот же человек)")
+                        help="allow person codes you already have (it is the same person)")
     args = parser.parse_args()
 
     src_rows = read_index(args.source)
     if not src_rows:
-        print(f"В {args.source} нет index.csv или он пустой — это точно папка dataset?")
+        print(f"{args.source} has no index.csv or it is empty. Is this really a dataset folder?")
         return
     if args.source.resolve() == DATA_DIR.resolve():
-        print("Это ваша же папка датасета — импортировать нечего.")
+        print("This is your own dataset folder, nothing to import.")
         return
 
     dst_rows = read_index(DATA_DIR)
@@ -49,9 +49,9 @@ def main() -> None:
     new_rows = [row for row in src_rows if row["file"] not in have_files]
     clash = sorted({row["person"] for row in new_rows} & have_people)
     if clash and not args.same_person:
-        print(f"У вас уже есть люди с кодами {', '.join(clash)}. Если в присланных записях это ДРУГИЕ люди, "
-              f"пусть они переименуют код (или запишутся заново с --person p3, p4…). "
-              f"Если это те же люди — запустите с --same-person. Ничего не добавлено.")
+        print(f"You already have people with codes {', '.join(clash)}. If the received recordings are from "
+              f"DIFFERENT people, they need another code (or re-record with --person p4, p5, ...). "
+              f"If they are the same people, run with --same-person. Nothing was added.")
         return
 
     added, missing = Counter(), 0
@@ -73,12 +73,12 @@ def main() -> None:
             writer.writerow(row)
             added[(row["person"], row["sign"])] += 1
 
-    print(f"Добавлено записей: {sum(added.values())}, уже были: {len(src_rows) - len(new_rows)}"
-          + (f", файлов не нашлось: {missing}" if missing else ""))
+    print(f"Added recordings: {sum(added.values())}, already present: {len(src_rows) - len(new_rows)}"
+          + (f", files not found: {missing}" if missing else ""))
     for (person, sign), n in sorted(added.items()):
         print(f"  {person}  {sign:<14} +{n}")
     if added:
-        print("Теперь переобучите модель: uv run --group server python server/train.py")
+        print("Now retrain the model: uv run --group server python server/train.py")
 
 
 if __name__ == "__main__":

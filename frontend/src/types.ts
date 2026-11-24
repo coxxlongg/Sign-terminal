@@ -1,14 +1,14 @@
-// Типы данных: повторяют ответы бэкенда (src/staff_app/backend.py, history.py)
+// Data types: mirror the backend responses (src/staff_app/backend.py, history.py)
 export type Direction = "visitor" | "staff" | "system";
 export type Kind = "gesture" | "reply" | "help" | "system";
 
 export interface ChatEvent {
   id: number;
-  ts: string; // "ЧЧ:ММ"
+  ts: string; // "HH:MM"
   direction: Direction;
   kind: Kind;
   text: string;
-  confidence?: number | null; // 0..1, только для жестов
+  confidence?: number | null; // 0..1, signs only
   source?: "text" | "quick" | "voice" | null;
 }
 
@@ -19,15 +19,15 @@ export interface TerminalStatus {
   dark: boolean | null;
 }
 
-// Текущее состояние диалога (приходит по SSE)
+// Current dialog state (arrives over SSE)
 export interface Snapshot {
   broker: boolean;
   dialogId: string;
   active: boolean;
   feed: ChatEvent[];
   status: TerminalStatus;
-  alarmTime: string; // непустая строка = показывать тревогу
-  noticeTime: string; // непустая строка = показывать «подошёл посетитель»
+  alarmTime: string; // non-empty string = show the alarm
+  noticeTime: string; // non-empty string = show "visitor arrived"
 }
 
 export interface DialogSummary {

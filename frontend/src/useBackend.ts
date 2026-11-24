@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import type { Snapshot } from "./types";
 
-// Подписка на SSE: бэкенд сам присылает снимок диалога при любом изменении.
-// EventSource сам переподключается, если связь пропала.
+// SSE subscription: the backend pushes a dialog snapshot on every change.
+// EventSource reconnects by itself if the connection drops.
 export function useBackend() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [serverOnline, setServerOnline] = useState(false);

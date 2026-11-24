@@ -11,7 +11,7 @@ import { useBackend } from "./useBackend";
 
 const noStatus: TerminalStatus = { online: null, present: null, distanceCm: null, dark: null };
 
-// Подпись на видео: последний распознанный жест
+// Video caption: the last recognized sign
 function lastGestureLabel(feed: ChatEvent[]): string {
   const last = [...feed].reverse().find((e) => e.kind === "gesture" || e.kind === "help");
   if (!last) return "";
@@ -27,7 +27,7 @@ export default function App() {
   const feed = snapshot?.feed ?? [];
   const status = snapshot?.status ?? noStatus;
 
-  // Выполняет действие на бэкенде и показывает ошибку, если оно не сработало
+  // Runs a backend action and shows an error if it fails
   const run = async (action: () => Promise<unknown>) => {
     try {
       await action();
@@ -58,7 +58,7 @@ export default function App() {
             {snapshot?.noticeTime && (
               <PresenceBanner distance={status.distanceCm ?? 0} time={snapshot.noticeTime} onClose={() => run(api.ackNotice)} />
             )}
-            {/* На телефоне сначала диалог, потом камера (order), на ноутбуке камера слева 40% */}
+            {/* On a phone the dialog comes first, then the camera (order); on a laptop the camera is on the left, 40% */}
             <div className="grid gap-4 lg:grid-cols-[2fr_3fr]">
               <div className="order-2 lg:order-1">
                 <CameraCard status={status} label={lastGestureLabel(feed)} />

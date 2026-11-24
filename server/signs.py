@@ -1,7 +1,9 @@
-"""Словарь слов для модели с движением и настройки записи датасета.
+"""Word list for the dynamic-sign model and dataset recording settings.
 
-Чтобы добавить или убрать слово — поменяйте список SIGNS.
-id — латиницей (имя папки с записями и класса модели), дальше — что показывать по-русски.
+To add or remove a word, edit SIGNS.
+Each entry: (id, name shown on screen, hint shown while recording).
+The id is Latin (folder name for recordings and model class); the name and hint are Russian,
+because the terminal and the recording window are used in Russian.
 """
 
 SIGNS = [
@@ -26,10 +28,10 @@ SIGNS = [
     ("registration", "РЕГИСТРАЦИЯ", ""),
 ]
 
-# Один повтор жеста: «Приготовьтесь» -> «ЖЕСТ!» (запись) -> пауза -> следующий повтор
-READY_SECONDS = 1.0   # приготовиться, руки опущены
-CLIP_SECONDS = 2.0    # сколько длится запись одного жеста
-PAUSE_SECONDS = 0.8   # опустить руки перед следующим повтором
+# One repeat: "get ready" -> "SIGN!" (recording) -> pause -> next repeat
+READY_SECONDS = 1.0   # get ready, hands down
+CLIP_SECONDS = 2.0    # length of one recorded sign
+PAUSE_SECONDS = 0.8   # lower the hands before the next repeat
 
-TARGET_PER_PERSON = 40  # сколько повторов каждого слова нужно от одного человека
-MIN_HAND_RATIO = 0.35   # повтор не сохраняется, если руки видны меньше чем на 35% кадров
+TARGET_PER_PERSON = 40  # repeats of each word needed from one person
+MIN_HAND_RATIO = 0.35   # a repeat is discarded if hands are visible in less than 35% of frames
