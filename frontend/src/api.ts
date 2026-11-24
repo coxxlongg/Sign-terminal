@@ -1,4 +1,4 @@
-import type { ChatEvent, DialogSummary, Stats } from "./types";
+import type { ChatEvent, DialogSummary, ReplySource, Stats } from "./types";
 
 // One backend request. On error, throws the text from detail (e.g. «Нет связи с брокером», "no broker connection")
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -20,7 +20,10 @@ const post = (path: string, body?: unknown) =>
 const del = (path: string) => call<{ ok: boolean }>(path, { method: "DELETE" });
 
 export const api = {
-  reply: (text: string, source: "text" | "quick" | "voice") => post("api/reply", { text, source }),
+  reply: (text: string, source: ReplySource) => post("api/reply", { text, source }),
+  // Voice reply: send the recorded audio, get the recognized text back
+  transcribe: (audio: Blob) =>
+    call<{ text: string }>("api/transcribe", { method: "POST", headers: { "content-type": audio.type }, body: audio }),
   ackAlarm: () => post("api/alarm/ack"),
   ackNotice: () => post("api/notice/ack"),
   stats: () => call<Stats>("api/stats"),

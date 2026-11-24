@@ -1,25 +1,37 @@
 """Live model check: camera -> hands and shoulders -> word on the screen.
 
 Run (train first: server/train.py):
-    uv run --group server python server/recognize.py [--camera 0|URL] [--threshold 0.7]
+    uv run --group server python server/recognize.py [--camera 0|URL] [--threshold 0.65]
 
 How it works: it keeps the last 2 seconds of frames (like one dataset recording) and asks the model
 "which word is this" several times per second. A word is accepted when the model is confident
 (>= threshold) twice in a row; then a pause, so one sign is not counted twice.
 The recognized words build up at the bottom, as on the terminal screen. C — clear, Q — quit.
+
+For the staff website (only one program can use the camera, so this one does everything):
+  - every accepted word is published to MQTT terminal/<id>/gesture (broker from .env, see staff_app/config.py);
+  - the camera video with the skeleton is served at http://localhost:8081/video, like server/stream.py.
+Turn these off with --no-mqtt / --no-video.
 """
 import argparse
+import json
+import logging
+import threading
 import time
 from collections import deque
+from datetime import datetime
 
 import cv2
 import joblib
 import numpy as np
+import paho.mqtt.client as mqtt
 from PIL import Image, ImageDraw
 
+import stream
 from landmarks import Tracker, draw
 from record_dataset import FONT_BIG, FONT_SMALL, KEYS_QUIT
 from sign_features import clip_features
+from staff_app import config
 
 MODEL_PATH = "models/sign_model.joblib"
 PREDICT_EVERY = 0.2   # seconds between model predictions
@@ -69,6 +81,36 @@ class Recognizer:
         return best
 
 
+def start_mqtt() -> mqtt.Client:
+    """Connects to the broker in the background; reconnects by itself. Never blocks or fails."""
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    if config.MQTT_USER:
+        client.username_pw_set(config.MQTT_USER, config.MQTT_PASSWORD)
+    if config.MQTT_TLS:
+        client.tls_set()
+    client.reconnect_delay_set(min_delay=1, max_delay=10)
+    client.on_connect = lambda c, u, f, reason, p: print(f"MQTT: connected to {config.MQTT_HOST}:{config.MQTT_PORT}"
+                                                         if not reason.is_failure else f"MQTT: refused ({reason})")
+    client.connect_async(config.MQTT_HOST, config.MQTT_PORT)
+    client.loop_start()
+    return client
+
+
+def publish_word(client: mqtt.Client, word_id: str, name: str, confidence: float) -> None:
+    payload = {"ts": datetime.now().astimezone().isoformat(timespec="seconds"), "word": name,
+               "confidence": round(confidence, 3), "is_help": word_id == "help"}
+    if client.publish(config.TOPIC_GESTURE, json.dumps(payload, ensure_ascii=False), qos=1).rc != mqtt.MQTT_ERR_SUCCESS:
+        print("MQTT: not connected, the word was not sent")
+
+
+def start_video_server(port: int) -> None:
+    """Serves the latest frame as MJPEG at /video (the same server as stream.py) on a background thread."""
+    logging.getLogger("werkzeug").setLevel(logging.ERROR)  # no log line per request
+    threading.Thread(target=stream.app.run, kwargs={"host": "0.0.0.0", "port": port, "threaded": True},
+                     daemon=True).start()
+    print(f"Video for the website: http://localhost:{port}/video")
+
+
 def render(frame, rec: Recognizer, flash: bool) -> np.ndarray:
     height, width = frame.shape[:2]
     image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
@@ -94,7 +136,10 @@ def render(frame, rec: Recognizer, flash: bool) -> np.ndarray:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Live sign recognition")
     parser.add_argument("--camera", default="0", help="camera index or stream URL")
-    parser.add_argument("--threshold", type=float, default=0.7, help="model confidence needed to accept a word")
+    parser.add_argument("--threshold", type=float, default=0.65, help="model confidence needed to accept a word")
+    parser.add_argument("--no-mqtt", action="store_true", help="do not publish words to MQTT")
+    parser.add_argument("--no-video", action="store_true", help="do not serve video for the website")
+    parser.add_argument("--port", type=int, default=8081, help="video port for the website")
     args = parser.parse_args()
 
     try:
@@ -113,6 +158,9 @@ def main() -> None:
     started = time.monotonic()
     flash_until = 0.0
     print("Model words:", ", ".join(bundle["names"].values()))
+    client = None if args.no_mqtt else start_mqtt()
+    if not args.no_video:
+        start_video_server(args.port)
 
     failed_since = None
     while True:
@@ -133,8 +181,12 @@ def main() -> None:
         if word:
             print("Recognized:", word, rec.names[word])
             flash_until = now + 0.8
+            if client is not None:
+                publish_word(client, word, rec.names[word], float(rec.probs[word]))
 
         draw(frame, hands, pose)
+        if not args.no_video:
+            stream.publish(frame)  # the website gets the clean video with the skeleton
         cv2.imshow("Распознавание (Q — выход)", render(frame, rec, now < flash_until))
         key = cv2.waitKeyEx(1)
         if key in KEYS_QUIT:
@@ -144,6 +196,8 @@ def main() -> None:
 
     capture.release()
     cv2.destroyAllWindows()
+    if client is not None:
+        client.loop_stop()
 
 
 if __name__ == "__main__":

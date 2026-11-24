@@ -44,7 +44,7 @@ function DialogRow({ d, selected, active, onOpen, onDelete }: {
       </div>
       {/* Wrapper so that clicking the trash icon does not open the dialog */}
       <div onClick={(e) => e.stopPropagation()}>
-        <Button isIconOnly size="sm" variant="light" isDisabled={active} aria-label="Удалить диалог" onPress={onDelete}>
+        <Button isIconOnly size="sm" variant="light" aria-label="Удалить диалог" onPress={onDelete}>
           <Icon name="trash" size={17} />
         </Button>
       </div>
@@ -76,7 +76,7 @@ function ConfirmModal({ confirm, onClose }: { confirm: Confirm | null; onClose: 
   );
 }
 
-// activeId: the dialog in progress (it cannot be deleted)
+// activeId: the dialog in progress (deleting it also clears the dialog tab)
 export default function HistoryTab({ activeId }: { activeId: string }) {
   const [stats, setStats] = useState<Stats | null>(null);
   const [dialogs, setDialogs] = useState<DialogSummary[]>([]);
@@ -107,7 +107,9 @@ export default function HistoryTab({ activeId }: { activeId: string }) {
   const askDelete = (d: DialogSummary) =>
     setConfirm({
       title: "Удалить диалог?",
-      text: `Диалог от ${d.start.slice(0, 10)} ${d.start.slice(11, 16)} будет удалён из журнала навсегда.`,
+      text:
+        `Диалог от ${d.start.slice(0, 10)} ${d.start.slice(11, 16)} будет удалён из журнала навсегда.` +
+        (d.id === activeId ? " Это текущий диалог: он завершится и лента на вкладке «Диалог» очистится." : ""),
       action: async () => {
         await api.deleteDialog(d.id);
         if (selected === d.id) setSelected("");
@@ -118,7 +120,7 @@ export default function HistoryTab({ activeId }: { activeId: string }) {
   const askDeleteAll = () =>
     setConfirm({
       title: "Удалить всю историю?",
-      text: "Все завершённые диалоги будут удалены навсегда. Идущий сейчас диалог останется.",
+      text: "Все диалоги будут удалены навсегда, включая текущий: лента на вкладке «Диалог» очистится.",
       action: async () => {
         await api.deleteAll();
         setSelected("");

@@ -21,8 +21,10 @@ const SERVER_HINT = "Видео-сервер не запущен. Запусти
 
 interface Props {
   label: string; // caption over the video (the last recognized sign)
-  onLive: (live: boolean) => void;
+  onLive: (source: VideoSource) => void; // where the video currently comes from, null = no video
 }
+
+export type VideoSource = "browser" | "server" | null;
 
 // The model and wasm live in frontend/public so it works offline
 async function createLandmarker(): Promise<HandLandmarker> {
@@ -106,7 +108,7 @@ export default function LiveCamera({ label, onLive }: Props) {
     if (videoRef.current) videoRef.current.srcObject = null;
     handRef.current = false;
     setHand(false);
-    onLive(false);
+    onLive(null);
   };
 
   const stop = () => {
@@ -122,7 +124,7 @@ export default function LiveCamera({ label, onLive }: Props) {
   };
 
   const serverFailed = () => {
-    onLive(false);
+    onLive(null);
     setError(SERVER_HINT);
     setPhase("error");
   };
@@ -140,7 +142,7 @@ export default function LiveCamera({ label, onLive }: Props) {
       await video.play();
       landmarkerRef.current ??= await createLandmarker();
       setPhase("running");
-      onLive(true);
+      onLive("browser");
       loop();
     } catch (e) {
       release();
@@ -172,7 +174,7 @@ export default function LiveCamera({ label, onLive }: Props) {
           key={serverKey}
           src={`video?k=${serverKey}`}
           alt="Видео с камеры"
-          onLoad={() => onLive(true)}
+          onLoad={() => onLive("server")}
           onError={serverFailed}
           className="absolute inset-0 h-full w-full object-contain"
         />

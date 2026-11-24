@@ -94,3 +94,11 @@ uv run python tools/fake_terminal.py                          # test without har
 ```
 
 An MQTT broker is required (Mosquitto on `localhost:1883` or HiveMQ Cloud — settings in `.env`).
+
+To see live recognition on the website, run `server/recognize.py` instead of `server/stream.py`: it serves the same
+video on port 8081 and publishes every recognized word to MQTT (only one program can use the camera).
+On the website press «Камера сервера».
+
+**Voice reply.** The microphone button records the staff member's answer, the API recognizes Russian speech with
+faster-whisper on the laptop and puts the text in the reply field to check before sending. The first API start
+downloads the speech model (~0.5 GB; choose another size with `WHISPER_MODEL=base|small|medium` in `.env`).

@@ -21,7 +21,7 @@ communication is mostly in Russian.
    the camera directly: the ESP32-CAM supports one video stream at a time, and the server uses it.
 3. **Word.** When a sign is recognized, the server publishes `gesture` → the word appears in the feed on the
    website and on the terminal TFT.
-4. **Staff reply.** On the website: typed text or a quick-phrase button. `reply` is published → the text
+4. **Staff reply.** On the website: typed text, a quick-phrase button or voice (browser microphone → faster-whisper on the laptop → text the staff member can correct before sending). `reply` is published → the text
    appears on the terminal TFT (large, the screen flashes to draw attention) and in the website feed.
 5. **Visitor reply by button.** Touch buttons on the TFT: «Да», «Нет», «Понятно», «Повторите», «Помощь»
    (Yes, No, Understood, Repeat, Help) → `touch` → into the website feed.
@@ -36,7 +36,7 @@ communication is mostly in Russian.
 | 1 | Camera | ESP32-CAM (AI-Thinker) | Arduino IDE, the `CameraWebServer` example (AI_THINKER board), no custom code |
 | 2 | Terminal | ESP32 DevKit (ESP32-WROOM-32) | Arduino IDE (C++): TFT_eSPI, XPT2046_Touchscreen, PubSubClient, ArduinoJson |
 | 3 | Recognition server | laptop | Python: opencv-python, mediapipe, scikit-learn, numpy, joblib, paho-mqtt |
-| 4 | Staff website | laptop (opened from a phone or PC) | API: Python, FastAPI, paho-mqtt; UI: React + Vite + Tailwind |
+| 4 | Staff website | laptop (opened from a phone or PC) | API: Python, FastAPI, paho-mqtt, faster-whisper; UI: React + Vite + Tailwind |
 | — | MQTT broker | laptop or cloud | Mosquitto (`localhost:1883`) or HiveMQ Cloud |
 
 Network: everything on one Wi-Fi network — a phone hotspot (university Wi-Fi may block device-to-device
@@ -70,7 +70,7 @@ UTF-8 JSON, `ts` is ISO 8601. `{id}` = `TERMINAL_ID` (`1` by default). Words and
 | `terminal/{id}/light` | terminal (LM393) | `{"ts","dark":false}` | website |
 | `terminal/{id}/gesture` | server | `{"ts","word":"здравствуйте","confidence":0.96,"is_help":false}` | website, terminal |
 | `terminal/{id}/touch` | terminal | `{"ts","text":"Да"}` | website |
-| `terminal/{id}/reply` | website | `{"ts","text":"Окно №3","source":"text|quick"}` | terminal |
+| `terminal/{id}/reply` | website | `{"ts","text":"Окно №3","source":"text|quick|voice"}` | terminal |
 
 `presence` is published on change (arrived/left), not on every reading.
 
@@ -104,7 +104,7 @@ Files in `server/`:
 | `import_dataset.py` | adds recordings made on another computer |
 | `sign_features.py` | clip → feature vector (shoulder normalization, gap filling, time segments, statistics) |
 | `train.py` | leave-one-person-out evaluation, trains `ExtraTreesClassifier`, saves `models/sign_model.joblib` |
-| `recognize.py` | live check: sliding 2 s window, a word is accepted when the model is confident (≥ 0.7) twice in a row, then a 1.5 s pause |
+| `recognize.py` | live check: sliding 2 s window, a word is accepted when the model is confident (≥ 0.65) twice in a row, then a 1.5 s pause |
 | `stream.py` | relays annotated camera video on `:8081/video` |
 
 The `none` ("no sign") class is required: it teaches the model what ordinary movement looks like.
@@ -113,7 +113,7 @@ The `none` ("no sign") class is required: it teaches the model what ordinary mov
 
 FastAPI backend (`src/staff_app/`) subscribed to MQTT + React frontend (`frontend/`). The UI is in Russian.
 Features: live video (`<img src="http://<laptop>:8081/video">`), visitor-arrival notification, dialog feed,
-reply by text or quick phrase, terminal status, the "help" alarm, a history tab with past dialogs.
+reply by text, quick phrase or voice (`POST /api/transcribe`, Russian, offline after the first model download), terminal status, the "help" alarm, a history tab with past dialogs.
 
 ## Development order
 

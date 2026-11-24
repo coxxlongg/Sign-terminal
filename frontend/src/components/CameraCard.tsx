@@ -1,7 +1,7 @@
 import { Card } from "@heroui/react";
 import { useState } from "react";
 import type { TerminalStatus } from "../types";
-import LiveCamera from "./LiveCamera";
+import LiveCamera, { type VideoSource } from "./LiveCamera";
 
 function Mini({ title, value }: { title: string; value: string }) {
   return (
@@ -13,9 +13,13 @@ function Mini({ title, value }: { title: string; value: string }) {
 }
 
 export default function CameraCard({ status, label }: { status: TerminalStatus; label: string }) {
-  const [live, setLive] = useState(false);
-  const visitor = status.present === null ? "нет данных" : status.present ? `Да, ${status.distanceCm ?? "?"} см` : "Нет";
-  const light = status.dark === null ? "нет данных" : status.dark ? "Темно" : "Норма";
+  const [source, setSource] = useState<VideoSource>(null);
+  const live = source !== null;
+  // Presence and light come from the terminal's own sensors (ESP32); without it there is nothing to show
+  const noTerminal = "терминал не подключён";
+  const visitor = status.present === null ? noTerminal : status.present ? `Да, ${status.distanceCm ?? "?"} см` : "Нет";
+  const light = status.dark === null ? noTerminal : status.dark ? "Темно" : "Норма";
+  const video = source === "server" ? "камера сервера" : source === "browser" ? "камера браузера" : "выключено";
   return (
     <Card shadow="none" className="gap-3 rounded-2xl border border-[#E3E7ED] bg-white p-4">
       <div className="flex items-center justify-between">
@@ -27,11 +31,11 @@ export default function CameraCard({ status, label }: { status: TerminalStatus; 
           </span>
         )}
       </div>
-      <LiveCamera label={label} onLive={setLive} />
+      <LiveCamera label={label} onLive={setSource} />
       <div className="grid grid-cols-3 gap-2">
         <Mini title="Посетитель" value={visitor} />
         <Mini title="Освещение" value={light} />
-        <Mini title="Видео" value={live ? "камера браузера" : "нет сигнала"} />
+        <Mini title="Видео" value={video} />
       </div>
     </Card>
   );

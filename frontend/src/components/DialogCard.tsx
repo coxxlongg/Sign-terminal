@@ -1,12 +1,12 @@
 import { Card } from "@heroui/react";
-import type { ChatEvent } from "../types";
+import type { ChatEvent, ReplySource } from "../types";
 import ChatFeed from "./ChatFeed";
 import ReplyPanel from "./ReplyPanel";
 
 interface Props {
   feed: ChatEvent[];
   phrases: string[];
-  onSend: (text: string, source: "text" | "quick") => void;
+  onSend: (text: string, source: ReplySource) => void;
 }
 
 function Legend({ color, label }: { color: string; label: string }) {

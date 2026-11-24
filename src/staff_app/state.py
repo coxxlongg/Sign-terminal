@@ -39,6 +39,13 @@ class DialogState:
         """Closes the dialog. The feed stays on screen until the next one starts."""
         self.active = False
 
+    def forget_dialog(self) -> None:
+        """The current dialog was deleted: close it and clear the screen. The next sign starts a new one."""
+        self.active = False
+        self.dialog_id = ""
+        self.feed = []
+        self.alarm_time = ""
+
     def add_event(self, event: Event) -> None:
         """Adds an event to the feed and to the log."""
         self.feed.append(event)

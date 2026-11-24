@@ -1,4 +1,6 @@
 // Data types: mirror the backend responses (src/staff_app/backend.py, history.py)
+
+export type ReplySource = "text" | "quick" | "voice";
 export type Direction = "visitor" | "staff" | "system";
 export type Kind = "gesture" | "reply" | "help" | "system";
 

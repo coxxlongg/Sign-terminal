@@ -6,7 +6,7 @@ import DialogCard from "./components/DialogCard";
 import Header from "./components/Header";
 import HistoryTab from "./components/HistoryTab";
 import { quickReplies } from "./config";
-import type { ChatEvent, TerminalStatus } from "./types";
+import type { ChatEvent, ReplySource, TerminalStatus } from "./types";
 import { useBackend } from "./useBackend";
 
 const noStatus: TerminalStatus = { online: null, present: null, distanceCm: null, dark: null };
@@ -37,7 +37,7 @@ export default function App() {
     }
   };
 
-  const send = (text: string, source: "text" | "quick") => run(() => api.reply(text, source));
+  const send = (text: string, source: ReplySource) => run(() => api.reply(text, source));
 
   return (
     <div className="min-h-screen">

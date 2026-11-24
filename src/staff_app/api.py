@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from . import history, storage
+from . import history, speech, storage
 from .backend import Backend, NoConnection
 
 POLL_S = 0.3  # how often to check for new MQTT messages
@@ -43,6 +43,8 @@ async def lifespan(app: FastAPI):
     backend.start()
     hub = Hub(backend)
     task = asyncio.create_task(hub.run())
+    # Load the speech model in the background, so the first voice reply does not wait for it
+    asyncio.get_running_loop().run_in_executor(None, speech.load)
     app.state.backend, app.state.hub = backend, hub
     yield
     task.cancel()
@@ -96,6 +98,19 @@ async def post_reply(body: ReplyIn, backend: Backend = Depends(get_backend)):
     return {"ok": True}
 
 
+@app.post("/api/transcribe")
+async def transcribe(request: Request):
+    """Voice reply: the body is the recorded audio file, the answer is the recognized text."""
+    audio = await request.body()
+    if not audio:
+        raise HTTPException(400, "Пустая запись")
+    try:
+        text = await asyncio.get_running_loop().run_in_executor(None, speech.transcribe, audio)
+    except Exception as error:  # broken audio or the model failed to load
+        raise HTTPException(500, f"Не удалось распознать речь: {error}")
+    return {"text": text}
+
+
 @app.post("/api/alarm/ack")
 async def ack_alarm(backend: Backend = Depends(get_backend)):
     backend.ack_alarm()
@@ -127,14 +142,15 @@ async def get_dialog(dialog_id: str):
 
 @app.delete("/api/dialogs/{dialog_id}")
 async def delete_dialog(dialog_id: str, backend: Backend = Depends(get_backend)):
-    if backend.state.active and dialog_id == backend.state.dialog_id:
-        raise HTTPException(409, "Диалог ещё идёт")
     storage.delete_dialog(dialog_id)
+    if dialog_id == backend.state.dialog_id:
+        # Without a real terminal nobody sends "visitor left", so the current dialog may be deleted too
+        backend.state.forget_dialog()
     return {"ok": True}
 
 
 @app.delete("/api/dialogs")
 async def delete_all_dialogs(backend: Backend = Depends(get_backend)):
-    keep = backend.state.dialog_id if backend.state.active else None
-    storage.delete_all(keep)
+    storage.delete_all()
+    backend.state.forget_dialog()
     return {"ok": True}
