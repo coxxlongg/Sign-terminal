@@ -33,7 +33,7 @@ communication is mostly in Russian.
 
 | # | Program | Where | Language and libraries |
 | --- | --- | --- | --- |
-| 1 | Camera | ESP32-CAM (AI-Thinker) | Arduino IDE, the `CameraWebServer` example (AI_THINKER board), no custom code |
+| 1 | Camera | ESP32-CAM (AI-Thinker) | PlatformIO, the `CameraWebServer` example (AI_THINKER board), VGA |
 | 2 | Terminal | ESP32 DevKit (ESP32-WROOM-32) | Arduino IDE (C++): TFT_eSPI, XPT2046_Touchscreen, PubSubClient, ArduinoJson |
 | 3 | Recognition server | laptop | Python: opencv-python, mediapipe, scikit-learn, numpy, joblib, paho-mqtt |
 | 4 | Staff website | laptop (opened from a phone or PC) | API: Python, FastAPI, paho-mqtt, faster-whisper; UI: React + Vite + Tailwind |
@@ -66,7 +66,7 @@ UTF-8 JSON, `ts` is ISO 8601. `{id}` = `TERMINAL_ID` (`1` by default). Words and
 | Topic | Published by | Payload | Subscribers |
 | --- | --- | --- | --- |
 | `terminal/{id}/status` | terminal (retained + Last Will) | `"online"` / `"offline"` | website |
-| `terminal/{id}/presence` | terminal | `{"ts","present":true,"distance_cm":45}` | website, server |
+| `terminal/{id}/presence` | terminal | `{"present":true,"distance_cm":45}` | website, server |
 | `terminal/{id}/light` | terminal (LM393) | `{"ts","dark":false}` | website |
 | `terminal/{id}/gesture` | server | `{"ts","word":"здравствуйте","confidence":0.96,"is_help":false}` | website, terminal |
 | `terminal/{id}/touch` | terminal | `{"ts","text":"Да"}` | website |
@@ -76,7 +76,8 @@ UTF-8 JSON, `ts` is ISO 8601. `{id}` = `TERMINAL_ID` (`1` by default). Words and
 
 ## 1. Camera (ESP32-CAM)
 
-The `CameraWebServer` example: choose `CAMERA_MODEL_AI_THINKER`, enter the Wi-Fi credentials. Stream:
+`firmware/camera/` is Espressif's `CameraWebServer` example (`CAMERA_MODEL_AI_THINKER`), Wi-Fi credentials in
+`include/secrets.h`. Stream:
 `http://<camera-ip>:81/stream`. VGA (640×480) or lower. Power: a stable 5 V / 2 A. Only the recognition server
 connects to the camera.
 
@@ -85,8 +86,8 @@ connects to the camera.
 - **Wiring:** ILI9341 TFT and XPT2046 touch over SPI; HC-SR04 (TRIG, ECHO — ECHO is 5 V → voltage divider to
   3.3 V!); buzzer; LM393 (digital output); light — white LED strip / 5 V USB lamp through the TO-220
   transistor from the kit (base through ~1 kΩ to a GPIO). Pin assignments go in `config.h`.
-- **Logic:** state machine `IDLE → VISITOR → MESSAGE`; ultrasonic reading every ~100 ms, averaging 3–5
-  readings, hysteresis on distance and time.
+- **Code:** `firmware/terminal/` (PlatformIO). Ultrasonic reading every 100 ms; a visitor arrives after 4 near
+  readings in a row and leaves after 5 s without one (closer than 100 cm by default).
 - **Screen (landscape 320×240):** Wi-Fi/MQTT status at the top; in the middle the visitor's last word and the
   staff member's last reply in a large font with line wrapping; Cyrillic support (a Cyrillic font for
   TFT_eSPI, e.g. a generated smooth font); 5 touch buttons at the bottom.
@@ -104,7 +105,7 @@ Files in `server/`:
 | `import_dataset.py` | adds recordings made on another computer |
 | `sign_features.py` | clip → feature vector (shoulder normalization, gap filling, time segments, statistics) |
 | `train.py` | leave-one-person-out evaluation, trains `ExtraTreesClassifier`, saves `models/sign_model.joblib` |
-| `recognize.py` | live check: sliding 2 s window, a word is accepted when the model is confident (≥ 0.65) twice in a row, then a 1.5 s pause |
+| `recognize.py` | live recognition: sliding 2 s window, a word is accepted when the model is confident (≥ 0.65) twice in a row, then a 1.5 s pause; publishes `gesture`, serves video on `:8081/video`, pauses while `presence` = false |
 | `stream.py` | relays annotated camera video on `:8081/video` |
 
 The `none` ("no sign") class is required: it teaches the model what ordinary movement looks like.

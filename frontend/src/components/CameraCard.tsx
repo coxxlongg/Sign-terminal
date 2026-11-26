@@ -16,9 +16,9 @@ export default function CameraCard({ status, label }: { status: TerminalStatus; 
   const [source, setSource] = useState<VideoSource>(null);
   const live = source !== null;
   // Presence and light come from the terminal's own sensors (ESP32); without it there is nothing to show
-  const noTerminal = "терминал не подключён";
-  const visitor = status.present === null ? noTerminal : status.present ? `Да, ${status.distanceCm ?? "?"} см` : "Нет";
-  const light = status.dark === null ? noTerminal : status.dark ? "Темно" : "Норма";
+  const missing = status.online ? "нет данных" : "терминал не подключён";
+  const visitor = status.present === null ? missing : status.present ? `Да, ${status.distanceCm ?? "?"} см` : "Нет";
+  const light = status.dark === null ? missing : status.dark ? "Темно" : "Норма";
   const video = source === "server" ? "камера сервера" : source === "browser" ? "камера браузера" : "выключено";
   return (
     <Card shadow="none" className="gap-3 rounded-2xl border border-[#E3E7ED] bg-white p-4">

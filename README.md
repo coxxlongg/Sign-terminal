@@ -17,6 +17,8 @@ More details: [project-brief.md](project-brief.md) and [software-architecture.md
 | `src/staff_app/` | API for the staff website (FastAPI + MQTT) |
 | `frontend/` | staff website (React + Vite) |
 | `tools/` | helpers: camera check, fake terminal, model download |
+| `firmware/terminal/` | ESP32 station: TFT screen, ultrasonic sensor, LEDs (PlatformIO) |
+| `firmware/camera/` | ESP32-CAM video stream (PlatformIO) |
 
 ## How recognition works
 
@@ -83,6 +85,26 @@ When there are 2 or more people, `train.py` tests the model on a person it has n
 and prints which words it confuses. The model is always retrained from scratch on all recordings — it takes
 seconds.
 
+## Terminal station (ESP32)
+
+1. In VS Code with the PlatformIO extension open the folder `firmware/terminal`.
+2. Copy `include/secrets.example.h` to `include/secrets.h` and enter the Wi-Fi name and password and the
+   laptop's address (`ipconfig getifaddr en0`). `secrets.h` is not stored in git.
+3. Connect the ESP32 by USB, press **Upload** (→), then open the **Serial Monitor** (115200).
+
+The laptop, the station and the camera must be on the same network (a phone hotspot works).
+To watch all messages: `mosquitto_sub -h localhost -v -t 'terminal/#'`.
+Pins and the visitor distance are in `include/config.h`.
+
+## Camera (ESP32-CAM)
+
+1. Open the folder `firmware/camera` in VS Code with PlatformIO.
+2. Copy `include/secrets.example.h` to `include/secrets.h` and enter the Wi-Fi name and password.
+3. Upload (the ESP32-CAM needs the ESP32-CAM-MB board, or GPIO0 connected to GND while uploading) and open
+   the Serial Monitor: it prints the stream address.
+4. The camera serves one viewer at a time, so close the browser tab with the stream before running
+   `uv run --group server python server/recognize.py --camera http://<camera-ip>:81/stream`.
+
 ## Staff website
 
 ```bash
@@ -97,6 +119,9 @@ An MQTT broker is required (Mosquitto on `localhost:1883` or HiveMQ Cloud — se
 
 To see live recognition on the website, run `server/recognize.py` instead of `server/stream.py`: it serves the same
 video on port 8081 and publishes every recognized word to MQTT (only one program can use the camera).
+While the station's ultrasonic sensor reports nobody (`terminal/1/presence` = false), recognition pauses;
+without a station it recognizes all the time (`--ignore-presence` forces that). With the ESP32-CAM add
+`--camera http://<camera-ip>:81/stream`.
 On the website press «Камера сервера».
 
 **Voice reply.** The microphone button records the staff member's answer, the API recognizes Russian speech with

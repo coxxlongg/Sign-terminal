@@ -12,6 +12,10 @@ For the staff website (only one program can use the camera, so this one does eve
   - every accepted word is published to MQTT terminal/<id>/gesture (broker from .env, see staff_app/config.py);
   - the camera video with the skeleton is served at http://localhost:8081/video, like server/stream.py.
 Turn these off with --no-mqtt / --no-video.
+
+Presence: the station's ultrasonic sensor publishes terminal/<id>/presence {"present": true/false}.
+While nobody stands at the station, recognition pauses (no stray words at rest). Until the first presence
+message arrives (no station connected) it recognizes all the time. --ignore-presence always recognizes.
 """
 import argparse
 import json
@@ -54,6 +58,12 @@ class Recognizer:
         self.probs = {c: 0.0 for c in self.model.classes_}
         self.words: list[str] = []
 
+    def reset(self) -> None:
+        """Forget the current window (the visitor left): the next sign starts from scratch."""
+        self.frames.clear()
+        self.candidate = None
+        self.probs = {c: 0.0 for c in self.model.classes_}
+
     def add(self, now: float, vec: np.ndarray) -> str | None:
         """Adds a frame. Returns the word id if a word was just accepted."""
         self.frames.append((now, vec))
@@ -81,7 +91,27 @@ class Recognizer:
         return best
 
 
-def start_mqtt() -> mqtt.Client:
+class Presence:
+    """Whether someone stands at the station, from its ultrasonic sensor. None = the station never reported."""
+
+    def __init__(self) -> None:
+        self.present: bool | None = None
+
+    def on_message(self, client, userdata, message) -> None:
+        try:
+            payload = json.loads(message.payload.decode("utf-8"))
+            present = bool(payload["present"])
+        except (ValueError, KeyError, TypeError):
+            return  # not the expected JSON: ignore
+        if present != self.present:
+            print("Station: visitor arrived, recognizing" if present else "Station: visitor left, recognition paused")
+        self.present = present
+
+    def allows(self) -> bool:
+        return self.present is not False  # no station data yet -> recognize
+
+
+def start_mqtt(presence: Presence | None = None) -> mqtt.Client:
     """Connects to the broker in the background; reconnects by itself. Never blocks or fails."""
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     if config.MQTT_USER:
@@ -89,8 +119,18 @@ def start_mqtt() -> mqtt.Client:
     if config.MQTT_TLS:
         client.tls_set()
     client.reconnect_delay_set(min_delay=1, max_delay=10)
-    client.on_connect = lambda c, u, f, reason, p: print(f"MQTT: connected to {config.MQTT_HOST}:{config.MQTT_PORT}"
-                                                         if not reason.is_failure else f"MQTT: refused ({reason})")
+
+    def on_connect(c, userdata, flags, reason, properties):
+        if reason.is_failure:
+            print(f"MQTT: refused ({reason})")
+            return
+        print(f"MQTT: connected to {config.MQTT_HOST}:{config.MQTT_PORT}")
+        if presence is not None:
+            c.subscribe(config.TOPIC_PRESENCE)  # on every connect, so it survives reconnects
+
+    client.on_connect = on_connect
+    if presence is not None:
+        client.on_message = presence.on_message
     client.connect_async(config.MQTT_HOST, config.MQTT_PORT)
     client.loop_start()
     return client
@@ -111,7 +151,7 @@ def start_video_server(port: int) -> None:
     print(f"Video for the website: http://localhost:{port}/video")
 
 
-def render(frame, rec: Recognizer, flash: bool) -> np.ndarray:
+def render(frame, rec: Recognizer, flash: bool, paused: bool) -> np.ndarray:
     height, width = frame.shape[:2]
     image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
     d = ImageDraw.Draw(image, "RGBA")
@@ -127,9 +167,11 @@ def render(frame, rec: Recognizer, flash: bool) -> np.ndarray:
 
     # Bottom: the word line, as on the terminal screen (Russian UI)
     d.rectangle((0, height - 100, width, height), fill=(15, 20, 28, 200))
-    text = " ".join(rec.words) or "покажите жест…"
+    text = " ".join(rec.words) or ("посетителя нет — ждём" if paused else "покажите жест…")
     d.text((16, height - 92), text, font=FONT_BIG, fill=(94, 234, 212) if flash else (255, 255, 255))
-    d.text((16, height - 34), "C — очистить   Q — выход", font=FONT_SMALL, fill=(203, 213, 225))
+    hint = "у станции никого нет · распознавание на паузе   " if paused else ""
+    d.text((16, height - 34), hint + "C — очистить   Q — выход", font=FONT_SMALL,
+           fill=(251, 191, 36) if paused else (203, 213, 225))
     return cv2.cvtColor(np.array(image), cv2.COLOR_RGB2BGR)
 
 
@@ -140,6 +182,8 @@ def main() -> None:
     parser.add_argument("--no-mqtt", action="store_true", help="do not publish words to MQTT")
     parser.add_argument("--no-video", action="store_true", help="do not serve video for the website")
     parser.add_argument("--port", type=int, default=8081, help="video port for the website")
+    parser.add_argument("--ignore-presence", action="store_true",
+                        help="recognize all the time, even when the station reports nobody is there")
     args = parser.parse_args()
 
     try:
@@ -158,7 +202,8 @@ def main() -> None:
     started = time.monotonic()
     flash_until = 0.0
     print("Model words:", ", ".join(bundle["names"].values()))
-    client = None if args.no_mqtt else start_mqtt()
+    presence = None if args.ignore_presence else Presence()
+    client = None if args.no_mqtt else start_mqtt(presence)
     if not args.no_video:
         start_video_server(args.port)
 
@@ -177,7 +222,12 @@ def main() -> None:
         frame = cv2.flip(frame, 1)
         now = time.monotonic()
         vec, hands, pose = tracker.process(frame, int((now - started) * 1000))
-        word = rec.add(now, vec)
+        paused = presence is not None and not presence.allows()
+        if paused:
+            rec.reset()
+            word = None
+        else:
+            word = rec.add(now, vec)
         if word:
             print("Recognized:", word, rec.names[word])
             flash_until = now + 0.8
@@ -187,7 +237,7 @@ def main() -> None:
         draw(frame, hands, pose)
         if not args.no_video:
             stream.publish(frame)  # the website gets the clean video with the skeleton
-        cv2.imshow("Распознавание (Q — выход)", render(frame, rec, now < flash_until))
+        cv2.imshow("Распознавание (Q — выход)", render(frame, rec, now < flash_until, paused))
         key = cv2.waitKeyEx(1)
         if key in KEYS_QUIT:
             break

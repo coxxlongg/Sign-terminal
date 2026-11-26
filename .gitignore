@@ -14,3 +14,7 @@ wheels/
 data/
 models/
 .DS_Store
+
+# Firmware: build output and Wi-Fi passwords
+.pio/
+firmware/**/secrets.h

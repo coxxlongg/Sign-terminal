@@ -25,7 +25,6 @@ SIGNS = [
     ("id_card", "УДОСТОВЕРЕНИЕ", ""),
     ("certificate", "СПРАВКА", ""),
     ("eds", "ЭЦП", ""),
-    ("registration", "РЕГИСТРАЦИЯ", ""),
 ]
 
 # One repeat: "get ready" -> "SIGN!" (recording) -> pause -> next repeat
