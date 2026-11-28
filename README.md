@@ -19,6 +19,8 @@ More details: [project-brief.md](project-brief.md) and [software-architecture.md
 | `tools/` | helpers: camera check, fake terminal, model download |
 | `firmware/terminal/` | ESP32 station: TFT screen, ultrasonic sensor, LEDs (PlatformIO) |
 | `firmware/camera/` | ESP32-CAM video stream (PlatformIO) |
+| `hardware/enclosure/` | 3D model of the terminal box (STEP and STL) |
+| `docs/` | design mockup of the staff website |
 
 ## How recognition works
 
@@ -127,6 +129,12 @@ On the website press «Камера сервера».
 **Voice reply.** The microphone button records the staff member's answer, the API recognizes Russian speech with
 faster-whisper on the laptop and puts the text in the reply field to check before sending. The first API start
 downloads the speech model (~0.5 GB; choose another size with `WHISPER_MODEL=base|small|medium` in `.env`).
+
+## Enclosure and design
+
+- [3D model of the terminal box](hardware/enclosure/): body and lid, STEP to edit and STL to print.
+- [Staff website design mockup](docs/staff-site-design.pdf) (the «Диалог» tab, with sample data; the final
+  website differs in places).
 
 ## License
 
