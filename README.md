@@ -127,3 +127,14 @@ On the website press «Камера сервера».
 **Voice reply.** The microphone button records the staff member's answer, the API recognizes Russian speech with
 faster-whisper on the laptop and puts the text in the reply field to check before sending. The first API start
 downloads the speech model (~0.5 GB; choose another size with `WHISPER_MODEL=base|small|medium` in `.env`).
+
+## License
+
+The project's own code is released under the [MIT License](LICENSE).
+
+Third-party files keep their own licenses:
+
+- `firmware/camera/` is based on Espressif's `CameraWebServer` example (`src/app_httpd.cpp` is under the
+  [Apache License 2.0](http://www.apache.org/licenses/LICENSE-2.0), see its header).
+- `frontend/public/hand_landmarker.task` and `frontend/public/mediapipe-wasm/` come from Google's
+  [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache License 2.0).
