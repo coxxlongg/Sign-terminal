@@ -18,6 +18,35 @@ const char *password = WIFI_PASSWORD;
 void startCameraServer();
 void setupLedFlash();
 
+bool cameraOk = false;
+esp_err_t cameraError = ESP_OK;
+
+// Connects to Wi-Fi and keeps retrying: phone hotspots often ignore the first attempt
+void connectWiFi() {
+  WiFi.mode(WIFI_STA);
+  while (WiFi.status() != WL_CONNECTED) {
+    Serial.printf("WiFi connecting to \"%s\"", ssid);
+    WiFi.begin(ssid, password);
+    WiFi.setSleep(false);  // power saving makes the video stream very slow
+    for (int i = 0; i < 30 && WiFi.status() != WL_CONNECTED; i++) {
+      delay(500);
+      Serial.print(".");
+    }
+    if (WiFi.status() != WL_CONNECTED) {
+      Serial.printf(" failed (status %d), retrying. Check the name, password and 2.4 GHz.\n", (int)WiFi.status());
+      WiFi.disconnect();
+      delay(1000);
+    }
+  }
+  Serial.println(" connected");
+}
+
+void printAddress() {
+  String ip = WiFi.localIP().toString();
+  Serial.printf("Camera Ready! Video stream (one viewer at a time): http://%s:81/stream  (signal %d dBm)\n",
+                ip.c_str(), (int)WiFi.RSSI());
+}
+
 void setup() {
   Serial.begin(115200);
   Serial.setDebugOutput(true);
@@ -77,11 +106,11 @@ void setup() {
 #endif
 
   // camera init
-  esp_err_t err = esp_camera_init(&config);
-  if (err != ESP_OK) {
-    Serial.printf("Camera init failed with error 0x%x", err);
-    return;
+  cameraError = esp_camera_init(&config);
+  if (cameraError != ESP_OK) {
+    return;  // loop() keeps reporting the error
   }
+  cameraOk = true;
 
   sensor_t *s = esp_camera_sensor_get();
   // initial sensors are flipped vertically and colors are a bit saturated
@@ -92,8 +121,9 @@ void setup() {
   }
   // drop down frame size for higher initial frame rate
   if (config.pixel_format == PIXFORMAT_JPEG) {
-    // VGA (640x480): at 1-1.5 m the fingers must stay visible for sign recognition
-    s->set_framesize(s, FRAMESIZE_VGA);
+    // CIF (400x296): a good frame rate while the fingers stay visible at 1-1.5 m.
+    // app_httpd.cpp applies the final streaming size and JPEG quality (FAST_FRAME_SIZE).
+    s->set_framesize(s, FRAMESIZE_CIF);
   }
 
 #if defined(CAMERA_MODEL_M5STACK_WIDE) || defined(CAMERA_MODEL_M5STACK_ESP32CAM)
@@ -110,28 +140,28 @@ void setup() {
   setupLedFlash();
 #endif
 
-  WiFi.begin(ssid, password);
-  WiFi.setSleep(false);
-
-  Serial.print("WiFi connecting");
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(500);
-    Serial.print(".");
-  }
-  Serial.println("");
-  Serial.println("WiFi connected");
-
+  connectWiFi();
   startCameraServer();
-
-  Serial.print("Camera Ready! Use 'http://");
-  Serial.print(WiFi.localIP());
-  Serial.println("' to connect");
-  Serial.print("Video stream (one viewer at a time): http://");
-  Serial.print(WiFi.localIP());
-  Serial.println(":81/stream");
+  printAddress();
 }
 
 void loop() {
-  // Do nothing. Everything is done in another task by the web server
-  delay(10000);
+  // The web servers run in their own tasks. Here we only keep Wi-Fi alive and repeat the state,
+  // so it is visible even if the Serial Monitor is opened late.
+  static unsigned long lastReport = 0;
+  if (!cameraOk) {
+    Serial.printf("Camera init failed with error 0x%x. Check the ribbon cable and the power.\n", cameraError);
+    delay(5000);
+    return;
+  }
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("WiFi lost");
+    connectWiFi();
+    printAddress();
+  }
+  if (millis() - lastReport >= 10000) {
+    lastReport = millis();
+    printAddress();
+  }
+  delay(500);
 }

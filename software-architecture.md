@@ -33,7 +33,7 @@ communication is mostly in Russian.
 
 | # | Program | Where | Language and libraries |
 | --- | --- | --- | --- |
-| 1 | Camera | ESP32-CAM (AI-Thinker) | PlatformIO, the `CameraWebServer` example (AI_THINKER board), VGA |
+| 1 | Camera | ESP32-CAM (AI-Thinker) | PlatformIO, the `CameraWebServer` example (AI_THINKER board), CIF |
 | 2 | Terminal | ESP32 DevKit (ESP32-WROOM-32) | Arduino IDE (C++): TFT_eSPI, XPT2046_Touchscreen, PubSubClient, ArduinoJson |
 | 3 | Recognition server | laptop | Python: opencv-python, mediapipe, scikit-learn, numpy, joblib, paho-mqtt |
 | 4 | Staff website | laptop (opened from a phone or PC) | API: Python, FastAPI, paho-mqtt, faster-whisper; UI: React + Vite + Tailwind |
@@ -78,7 +78,7 @@ UTF-8 JSON, `ts` is ISO 8601. `{id}` = `TERMINAL_ID` (`1` by default). Words and
 
 `firmware/camera/` is Espressif's `CameraWebServer` example (`CAMERA_MODEL_AI_THINKER`), Wi-Fi credentials in
 `include/secrets.h`. Stream:
-`http://<camera-ip>:81/stream`. VGA (640×480) or lower. Power: a stable 5 V / 2 A. Only the recognition server
+`http://<camera-ip>:81/stream`. CIF (400×296) by default, set in `src/app_httpd.cpp`. Power: a stable 5 V / 2 A. Only the recognition server
 connects to the camera.
 
 ## 2. Terminal (ESP32 DevKit, Arduino)

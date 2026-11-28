@@ -49,45 +49,48 @@ static const char *_STREAM_PART = "Content-Type: image/jpeg\r\nContent-Length: %
 httpd_handle_t stream_httpd = NULL;
 httpd_handle_t camera_httpd = NULL;
 
-typedef struct {
-  size_t size;   //number of values used for filtering
-  size_t index;  //current value index
-  size_t count;  //value count
-  int sum;
-  int *values;  //array to be filled with values
-} ra_filter_t;
+// Fast streaming defaults. Set false to keep the resolution/quality from setup().
+static constexpr bool APPLY_FAST_STREAM_DEFAULTS = true;
+static constexpr framesize_t FAST_FRAME_SIZE = FRAMESIZE_CIF;
+static constexpr int FAST_SENSOR_JPEG_QUALITY = 15; // 0..63: larger = more compression (OV sensors)
+static constexpr uint8_t FALLBACK_JPEG_QUALITY = 50; // software encoder: smaller = more compression
+static constexpr int64_t STREAM_STATS_INTERVAL_US = 1000000;
 
-static ra_filter_t ra_filter;
-
-static ra_filter_t *ra_filter_init(ra_filter_t *filter, size_t sample_size) {
-  memset(filter, 0, sizeof(ra_filter_t));
-
-  filter->values = (int *)malloc(sample_size * sizeof(int));
-  if (!filter->values) {
-    return NULL;
+static const char *camera_format_name(pixformat_t format) {
+  switch (format) {
+    case PIXFORMAT_JPEG: return "JPEG";
+    case PIXFORMAT_RGB565: return "RGB565";
+    case PIXFORMAT_YUV422: return "YUV422";
+    case PIXFORMAT_GRAYSCALE: return "GRAYSCALE";
+    case PIXFORMAT_RGB888: return "RGB888";
+    default: return "OTHER";
   }
-  memset(filter->values, 0, sample_size * sizeof(int));
-
-  filter->size = sample_size;
-  return filter;
 }
 
-#if ARDUHAL_LOG_LEVEL >= ARDUHAL_LOG_LEVEL_INFO
-static int ra_filter_run(ra_filter_t *filter, int value) {
-  if (!filter->values) {
-    return value;
+// Called after esp_camera_init(), before either HTTP server starts.
+// Do not switch pixel format here: the camera driver buffers depend on init config.
+static void apply_fast_stream_defaults() {
+  sensor_t *s = esp_camera_sensor_get();
+  if (!s) {
+    Serial.println("[CAM] Sensor not available");
+    return;
   }
-  filter->sum -= filter->values[filter->index];
-  filter->values[filter->index] = value;
-  filter->sum += filter->values[filter->index];
-  filter->index++;
-  filter->index = filter->index % filter->size;
-  if (filter->count < filter->size) {
-    filter->count++;
+  if (APPLY_FAST_STREAM_DEFAULTS && s->pixformat == PIXFORMAT_JPEG) {
+    // Only reduce resolution, never increase beyond the current setting.
+    if (s->status.framesize > FAST_FRAME_SIZE && s->set_framesize(s, FAST_FRAME_SIZE) != 0) {
+      Serial.println("[CAM] Could not set frame size");
+    }
+    if (s->set_quality(s, FAST_SENSOR_JPEG_QUALITY) != 0) {
+      Serial.println("[CAM] Could not set JPEG quality");
+    }
+  } else if (s->pixformat != PIXFORMAT_JPEG) {
+    Serial.println("[CAM] Non-JPEG input: set config.pixel_format = PIXFORMAT_JPEG before esp_camera_init() if supported");
   }
-  return filter->sum / filter->count;
+  Serial.printf("[CAM] Sensor format=%s (%d), framesize=%d, quality=%d, XCLK=%u MHz\n",
+                camera_format_name(s->pixformat), (int)s->pixformat,
+                (int)s->status.framesize, (int)s->status.quality,
+                (unsigned)(s->xclk_freq_hz / 1000000));
 }
-#endif
 
 #if defined(LED_GPIO_NUM)
 void enable_led(bool en) {  // Turn LED On or Off
@@ -210,94 +213,116 @@ static esp_err_t capture_handler(httpd_req_t *req) {
 }
 
 static esp_err_t stream_handler(httpd_req_t *req) {
-  camera_fb_t *fb = NULL;
-  struct timeval _timestamp;
-  esp_err_t res = ESP_OK;
-  size_t _jpg_buf_len = 0;
-  uint8_t *_jpg_buf = NULL;
-  char *part_buf[128];
-
-  static int64_t last_frame = 0;
-  if (!last_frame) {
-    last_frame = esp_timer_get_time();
-  }
-
-  res = httpd_resp_set_type(req, _STREAM_CONTENT_TYPE);
+  esp_err_t res = httpd_resp_set_type(req, _STREAM_CONTENT_TYPE);
   if (res != ESP_OK) {
     return res;
   }
-
   httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
-  httpd_resp_set_hdr(req, "X-Framerate", "60");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store, no-cache, must-revalidate");
 
 #if defined(LED_GPIO_NUM)
   isStreaming = true;
   enable_led(true);
 #endif
 
+  char part_buf[128];
+  int64_t stats_start = esp_timer_get_time();
+  int64_t capture_total = 0, encode_total = 0, send_total = 0;
+  uint64_t bytes_total = 0;
+  unsigned frames_sent = 0, converted_frames = 0;
+  bool first_frame = true;
+
   while (true) {
-    fb = esp_camera_fb_get();
+    const int64_t capture_start = esp_timer_get_time();
+    camera_fb_t *fb = esp_camera_fb_get();
+    const int64_t capture_end = esp_timer_get_time();
     if (!fb) {
       log_e("Camera capture failed");
       res = ESP_FAIL;
-    } else {
-      _timestamp.tv_sec = fb->timestamp.tv_sec;
-      _timestamp.tv_usec = fb->timestamp.tv_usec;
-      if (fb->format != PIXFORMAT_JPEG) {
-        bool jpeg_converted = frame2jpg(fb, 80, &_jpg_buf, &_jpg_buf_len);
-        esp_camera_fb_return(fb);
-        fb = NULL;
-        if (!jpeg_converted) {
-          log_e("JPEG compression failed");
-          res = ESP_FAIL;
-        }
-      } else {
-        _jpg_buf_len = fb->len;
-        _jpg_buf = fb->buf;
-      }
-    }
-    if (res == ESP_OK) {
-      res = httpd_resp_send_chunk(req, _STREAM_BOUNDARY, strlen(_STREAM_BOUNDARY));
-    }
-    if (res == ESP_OK) {
-      size_t hlen = snprintf((char *)part_buf, 128, _STREAM_PART, _jpg_buf_len, _timestamp.tv_sec, _timestamp.tv_usec);
-      res = httpd_resp_send_chunk(req, (const char *)part_buf, hlen);
-    }
-    if (res == ESP_OK) {
-      res = httpd_resp_send_chunk(req, (const char *)_jpg_buf, _jpg_buf_len);
-    }
-    if (fb) {
-      esp_camera_fb_return(fb);
-      fb = NULL;
-      _jpg_buf = NULL;
-    } else if (_jpg_buf) {
-      free(_jpg_buf);
-      _jpg_buf = NULL;
-    }
-    if (res != ESP_OK) {
-      log_e("Send frame failed");
       break;
     }
-    int64_t fr_end = esp_timer_get_time();
 
-    int64_t frame_time = fr_end - last_frame;
-    last_frame = fr_end;
+    const struct timeval timestamp = fb->timestamp;
+    const bool native_jpeg = fb->format == PIXFORMAT_JPEG;
+    if (first_frame) {
+      Serial.printf("[CAM] Input frame: %s (%d), %ux%u, %u bytes, path=%s\n",
+                    camera_format_name(fb->format), (int)fb->format,
+                    (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->len,
+                    native_jpeg ? "DIRECT JPEG" : "SOFTWARE JPEG ENCODE");
+      first_frame = false;
+    }
 
-    frame_time /= 1000;
-#if ARDUHAL_LOG_LEVEL >= ARDUHAL_LOG_LEVEL_INFO
-    uint32_t avg_frame_time = ra_filter_run(&ra_filter, frame_time);
-#endif
-    log_i(
-      "MJPG: %" PRIu32 "B %" PRId32 "ms (%.1ffps), AVG: %" PRIu32 "ms (%.1ffps)", (uint32_t)_jpg_buf_len, (int32_t)frame_time, 1000.0 / frame_time,
-      avg_frame_time, 1000.0 / avg_frame_time
-    );
+    uint8_t *jpg_buf = NULL;
+    size_t jpg_len = 0;
+    const int64_t encode_start = esp_timer_get_time();
+    if (native_jpeg) {
+      jpg_buf = fb->buf;
+      jpg_len = fb->len;
+    } else {
+      const bool ok = frame2jpg(fb, FALLBACK_JPEG_QUALITY, &jpg_buf, &jpg_len);
+      esp_camera_fb_return(fb);
+      fb = NULL;
+      if (!ok) {
+        free(jpg_buf);
+        log_e("JPEG compression failed");
+        res = ESP_FAIL;
+        break;
+      }
+    }
+    const int64_t encode_end = esp_timer_get_time();
+
+    const int hlen = snprintf(part_buf, sizeof(part_buf), _STREAM_PART,
+                              (unsigned)jpg_len, (int)timestamp.tv_sec, (int)timestamp.tv_usec);
+    if (hlen < 0 || (size_t)hlen >= sizeof(part_buf)) {
+      res = ESP_FAIL;
+    } else {
+      res = httpd_resp_send_chunk(req, _STREAM_BOUNDARY, strlen(_STREAM_BOUNDARY));
+      if (res == ESP_OK) {
+        res = httpd_resp_send_chunk(req, part_buf, hlen);
+      }
+      if (res == ESP_OK) {
+        res = httpd_resp_send_chunk(req, (const char *)jpg_buf, jpg_len);
+      }
+    }
+    const int64_t send_end = esp_timer_get_time();
+
+    // A native JPEG belongs to the camera driver; converted JPEG belongs to us.
+    if (fb) {
+      esp_camera_fb_return(fb);
+    } else {
+      free(jpg_buf);
+    }
+    if (res != ESP_OK) {
+      log_e("Send frame failed or client disconnected");
+      break;
+    }
+
+    ++frames_sent;
+    if (!native_jpeg) ++converted_frames;
+    bytes_total += jpg_len;
+    capture_total += capture_end - capture_start;
+    encode_total += encode_end - encode_start;
+    send_total += send_end - encode_end;
+
+    const int64_t now = esp_timer_get_time();
+    const int64_t elapsed = now - stats_start;
+    if (elapsed >= STREAM_STATS_INTERVAL_US) {
+      const double n = (double)frames_sent;
+      Serial.printf("[CAM] FPS=%.1f | avg JPEG=%.1f KB | capture=%.1f ms | encode=%.1f ms | send=%.1f ms | converted=%u/%u\n",
+                    n * 1000000.0 / elapsed, bytes_total / (n * 1024.0),
+                    capture_total / (n * 1000.0), encode_total / (n * 1000.0),
+                    send_total / (n * 1000.0), converted_frames, frames_sent);
+      stats_start = esp_timer_get_time();
+      capture_total = encode_total = send_total = 0;
+      bytes_total = 0;
+      frames_sent = converted_frames = 0;
+    }
   }
 
 #if defined(LED_GPIO_NUM)
   isStreaming = false;
   enable_led(false);
 #endif
-
   return res;
 }
 
@@ -819,7 +844,7 @@ void startCameraServer() {
 #endif
   };
 
-  ra_filter_init(&ra_filter, 20);
+  apply_fast_stream_defaults();
 
   log_i("Starting web server on port: '%u'", config.server_port);
   if (httpd_start(&camera_httpd, &config) == ESP_OK) {

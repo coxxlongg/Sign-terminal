@@ -193,7 +193,7 @@ def main() -> None:
         return
     source = int(args.camera) if args.camera.isdigit() else args.camera
     capture = cv2.VideoCapture(source)
-    if not capture.isOpened():
+    if not capture.isOpened() and isinstance(source, int):
         print("The camera did not open. Run this from your own Terminal app and allow camera access.")
         return
 
@@ -214,8 +214,18 @@ def main() -> None:
             # The camera can be unavailable for a couple of seconds: wait instead of quitting
             failed_since = failed_since or time.monotonic()
             if time.monotonic() - failed_since > 5:
-                print("No frames for 5 seconds. Is another program using the camera, or was it disconnected?")
-                break
+                if isinstance(source, int):
+                    print("No frames for 5 seconds. Is another program using the camera, or was it disconnected?")
+                    break
+                # A network camera (ESP32-CAM) can stall or drop the connection: reconnect instead of quitting
+                print("No frames for 5 seconds, reconnecting to the camera...")
+                if not args.no_video:
+                    stream.publish(stream.status_frame("Нет связи с камерой"))
+                capture.release()
+                time.sleep(2)
+                capture = cv2.VideoCapture(source)
+                rec.reset()
+                failed_since = None
             time.sleep(0.1)
             continue
         failed_since = None
