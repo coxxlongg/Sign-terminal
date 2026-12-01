@@ -4,6 +4,13 @@ A terminal for public service centers (ЦОН) in Kazakhstan that lets a deaf vi
 The visitor signs in front of the camera, the terminal recognizes the word and shows it to the staff member
 on a web page; the staff member answers with text, and the answer appears on the terminal screen.
 
+![The staff website with a recognized sign, next to the terminal showing the same word](docs/photos/demo.jpg)
+
+<p align="center">
+  <img src="docs/photos/terminal.jpg" width="49%" alt="The terminal asking the visitor to show a sign">
+  <img src="docs/photos/setup.jpg" width="49%" alt="The terminal and the staff website on a desk">
+</p>
+
 **Language.** The terminal is built for Kazakhstan, where most service-center communication happens in
 Russian, so everything people see — the recognized words, the terminal screen, the staff website and the
 recording window — is in **Russian** (the first and default option). Code, comments and documentation are
@@ -20,7 +27,7 @@ More details: [project-brief.md](project-brief.md) and [software-architecture.md
 | `firmware/terminal/` | ESP32 station: TFT screen, ultrasonic sensor, LEDs (PlatformIO) |
 | `firmware/camera/` | ESP32-CAM video stream (PlatformIO) |
 | `hardware/enclosure/` | 3D model of the terminal box (STEP and STL) |
-| `docs/` | design mockup of the staff website |
+| `docs/` | project photos and the design mockup of the staff website |
 
 ## How recognition works
 
